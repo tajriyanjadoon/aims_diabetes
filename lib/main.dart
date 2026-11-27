@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'core/routes/auth_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/dashboard_provider.dart';
 import 'providers/password_reset_provider.dart';
 
 void main() async {
@@ -19,13 +20,21 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.authProvider, this.passwordResetProvider});
+  const MyApp({
+    super.key,
+    this.authProvider,
+    this.passwordResetProvider,
+    this.dashboardProvider,
+  });
 
   /// Optional [AuthProvider] instance for testing and custom injection.
   final AuthProvider? authProvider;
 
   /// Optional [PasswordResetProvider] instance for testing and custom injection.
   final PasswordResetProvider? passwordResetProvider;
+
+  /// Optional [DashboardProvider] instance for testing and custom injection.
+  final DashboardProvider? dashboardProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +53,14 @@ class MyApp extends StatelessWidget {
         else
           ChangeNotifierProvider<PasswordResetProvider>(
             create: (_) => PasswordResetProvider(),
+          ),
+        if (dashboardProvider != null)
+          ChangeNotifierProvider<DashboardProvider>.value(
+            value: dashboardProvider!,
+          )
+        else
+          ChangeNotifierProvider<DashboardProvider>(
+            create: (_) => DashboardProvider(),
           ),
       ],
       child: MaterialApp(

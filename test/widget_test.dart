@@ -5,6 +5,7 @@ import 'package:aims_diabetes/main.dart';
 import 'package:aims_diabetes/models/user_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/screens/authentication/login_screen.dart';
+import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
 import 'package:aims_diabetes/services/auth_service.dart';
 
 class FakeAuthService implements AuthService {
@@ -79,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AuthGate), findsOneWidget);
-    expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
-    expect(find.textContaining('Welcome'), findsOneWidget);
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(find.text('Blood Glucose'), findsOneWidget);
   });
 }

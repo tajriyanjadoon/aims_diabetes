@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import 'package:aims_diabetes/core/dummy_data/dummy_user.dart';
 import 'package:aims_diabetes/core/network/api_exception.dart';
-import 'package:aims_diabetes/core/routes/auth_gate.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/core/utils/validators.dart';
 import 'package:aims_diabetes/main.dart';
@@ -17,6 +16,7 @@ import 'package:aims_diabetes/screens/authentication/otp_verification_screen.dar
 import 'package:aims_diabetes/screens/authentication/password_reset_success_screen.dart';
 import 'package:aims_diabetes/screens/authentication/register_screen.dart';
 import 'package:aims_diabetes/screens/authentication/reset_password_screen.dart';
+import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
 import 'package:aims_diabetes/services/mock_password_reset_service.dart';
 import 'package:aims_diabetes/widgets/common/app_logo.dart';
 import 'package:aims_diabetes/widgets/common/brand_header.dart';
@@ -140,7 +140,7 @@ void main() {
 
       expect(find.byType(RegisterScreen), findsNothing);
       expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(find.byType(MainShell), findsNothing);
 
       expect(find.byKey(const Key('login_success_banner')), findsOneWidget);
       expect(find.text(AuthProvider.registrationSuccessMessage), findsOneWidget);
@@ -162,7 +162,7 @@ void main() {
       final auth = _auth(tester);
       expect(auth.isAuthenticated, isFalse);
       expect(auth.currentUser, isNull);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(find.byType(MainShell), findsNothing);
     });
 
     testWidgets('Newly registered credentials log in and open the Dashboard', (tester) async {
@@ -175,8 +175,8 @@ void main() {
 
       expect(_auth(tester).isAuthenticated, isTrue);
       expect(find.byType(LoginScreen), findsNothing);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
-      expect(find.text('Welcome, Tajriyan Khan!'), findsOneWidget);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.text('Tajriyan'), findsOneWidget);
     });
 
     testWidgets('Incorrect password for a registered account shows an error', (tester) async {
@@ -198,7 +198,7 @@ void main() {
       await _login(tester, 'nobody@example.com', _strongPassword);
 
       expect(find.text('Incorrect email or password.'), findsOneWidget);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(find.byType(MainShell), findsNothing);
     });
 
     testWidgets('Duplicate registration stays on Sign Up and shows the error', (tester) async {
@@ -215,11 +215,12 @@ void main() {
     testWidgets('Demo account still works, and logout returns to Login', (tester) async {
       await _pumpApp(tester);
       await _login(tester, 'sara@example.com', dummyUserPassword);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
+      expect(find.byType(MainShell), findsOneWidget);
 
-      await _tap(tester, find.byKey(const Key('auth_placeholder_logout_button')));
+      await _tap(tester, find.byKey(const Key('nav_tab_profile')));
+      await _tap(tester, find.byKey(const Key('profile_logout_button')));
       expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(find.byType(MainShell), findsNothing);
     });
 
     testWidgets('Login accepts a stored password without re-applying the policy', (tester) async {

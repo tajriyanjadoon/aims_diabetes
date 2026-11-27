@@ -7,9 +7,12 @@ import 'package:aims_diabetes/core/routes/auth_gate.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/models/user_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
+import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/screens/authentication/login_screen.dart';
+import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
 import 'package:aims_diabetes/services/auth_service.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
+import 'package:aims_diabetes/services/mock_dashboard_service.dart';
 
 class StubAuthService implements AuthService {
   StubAuthService({this.initialSession = false});
@@ -52,12 +55,23 @@ class StubAuthService implements AuthService {
   Future<void> changePassword({required String currentPassword, required String newPassword}) async {}
 }
 
-Widget _wrapGate(AuthProvider provider) {
-  return ChangeNotifierProvider<AuthProvider>.value(
-    value: provider,
+Widget _wrapGate(
+  AuthProvider authProvider, {
+  DashboardProvider? dashboardProvider,
+  ThemeMode themeMode = ThemeMode.light,
+}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+      ChangeNotifierProvider<DashboardProvider>.value(
+        value: dashboardProvider ??
+            DashboardProvider(MockDashboardService(simulatedDelay: Duration.zero)),
+      ),
+    ],
     child: MaterialApp(
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      themeMode: themeMode,
       home: const AuthGate(),
     ),
   );
@@ -66,7 +80,6 @@ Widget _wrapGate(AuthProvider provider) {
 void main() {
   group('AuthGate Routing & State Tests', () {
     testWidgets('Shows loading indicator while session is checking', (tester) async {
-      // By default AuthProvider is in isCheckingSession = true until initialize is run
       final provider = AuthProvider(StubAuthService());
       expect(provider.isCheckingSession, isTrue);
 
@@ -74,7 +87,7 @@ void main() {
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(find.byType(MainShell), findsNothing);
     });
 
     testWidgets('Shows LoginScreen when user is unauthenticated', (tester) async {
@@ -88,10 +101,10 @@ void main() {
 
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.text('Welcome Back'), findsOneWidget);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(find.byType(MainShell), findsNothing);
     });
 
-    testWidgets('Shows AuthenticatedPlaceholderScreen when user is authenticated', (tester) async {
+    testWidgets('Shows MainShell when user is authenticated', (tester) async {
       final mockService = MockAuthService();
       final provider = AuthProvider(mockService);
       await provider.login(email: 'sara@example.com', password: dummyUserPassword);
@@ -100,53 +113,90 @@ void main() {
       await tester.pumpWidget(_wrapGate(provider));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
-      expect(find.text('Welcome, Sara Ahmed!'), findsOneWidget);
-      expect(find.text('sara@example.com'), findsOneWidget);
-      expect(find.text('Session Active (Mock Mode)'), findsOneWidget);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.text('Sara'), findsOneWidget);
+      expect(find.text('SA'), findsOneWidget);
+      expect(find.byKey(const Key('home_header_unread_badge')), findsOneWidget);
+      expect(find.text('Blood Glucose'), findsOneWidget);
+      expect(find.text('Reminders'), findsOneWidget);
+      expect(find.text('Prediabetes Risk'), findsOneWidget);
+      expect(
+        find.text('Screening tool only — this is not a medical diagnosis.'),
+        findsOneWidget,
+      );
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Track'), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.byKey(const Key('main_shell_fab')), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
     });
 
-    testWidgets('Tapping Log Out button returns user to LoginScreen', (tester) async {
+    testWidgets('Profile tab Log Out clears DashboardProvider and returns to LoginScreen', (tester) async {
       final stubService = StubAuthService(initialSession: true);
-      final provider = AuthProvider(stubService);
-      await provider.login(email: 'patient@example.com', password: 'password');
-      expect(provider.isAuthenticated, isTrue);
+      final authProvider = AuthProvider(stubService);
+      final dashboardProvider = DashboardProvider(
+        MockDashboardService(simulatedDelay: Duration.zero),
+      );
+      await authProvider.login(email: 'patient@example.com', password: 'password');
+      await dashboardProvider.loadDashboard();
+      expect(authProvider.isAuthenticated, isTrue);
+      expect(dashboardProvider.hasLoaded, isTrue);
 
-      await tester.pumpWidget(_wrapGate(provider));
+      await tester.pumpWidget(
+        _wrapGate(authProvider, dashboardProvider: dashboardProvider),
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
+      expect(find.byType(MainShell), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('auth_placeholder_logout_button')));
-      await tester.tap(find.byKey(const Key('auth_placeholder_logout_button')));
+      await tester.tap(find.byKey(const Key('nav_tab_profile')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('profile_logout_button')));
+      await tester.tap(find.byKey(const Key('profile_logout_button')));
       await tester.pumpAndSettle();
 
       expect(stubService.logoutCount, 1);
-      expect(provider.isAuthenticated, isFalse);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
+      expect(authProvider.isAuthenticated, isFalse);
+      expect(dashboardProvider.hasLoaded, isFalse);
+      expect(dashboardProvider.data, isNull);
+      expect(find.byType(MainShell), findsNothing);
       expect(find.byType(LoginScreen), findsOneWidget);
     });
 
-    testWidgets('Tapping Log Out AppBar icon returns user to LoginScreen', (tester) async {
-      final stubService = StubAuthService(initialSession: true);
-      final provider = AuthProvider(stubService);
-      await provider.login(email: 'patient@example.com', password: 'password');
-      expect(provider.isAuthenticated, isTrue);
+    testWidgets('Tabs switch cleanly and center FAB opens quick-add sheet', (tester) async {
+      final mockService = MockAuthService();
+      final provider = AuthProvider(mockService);
+      await provider.login(email: 'sara@example.com', password: dummyUserPassword);
 
-      await tester.pumpWidget(_wrapGate(provider));
-      await tester.pumpAndSettle();
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('auth_placeholder_logout_icon')));
+      await tester.pumpWidget(_wrapGate(provider, themeMode: ThemeMode.dark));
       await tester.pumpAndSettle();
 
-      expect(stubService.logoutCount, 1);
-      expect(provider.isAuthenticated, isFalse);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsNothing);
-      expect(find.byType(LoginScreen), findsOneWidget);
+      // Switch through tabs
+      await tester.tap(find.byKey(const Key('nav_tab_chat')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chat — coming soon'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('nav_tab_track')));
+      await tester.pumpAndSettle();
+      expect(find.text('Track — coming soon'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('nav_tab_home')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sara'), findsOneWidget);
+
+      // Open quick-add bottom sheet from center "+" FAB
+      await tester.tap(find.byKey(const Key('main_shell_fab')));
+      await tester.pumpAndSettle();
+      expect(find.text('Quick Add'), findsOneWidget);
+      expect(find.text('Log Blood Glucose'), findsOneWidget);
+
+      await tester.tap(find.text('Log Blood Glucose'));
+      await tester.pumpAndSettle();
+      expect(find.text('Log Blood Glucose — Coming soon'), findsOneWidget);
     });
 
-    testWidgets('Logging in from LoginScreen automatically routes to authenticated screen', (tester) async {
+    testWidgets('Logging in from LoginScreen automatically routes to MainShell', (tester) async {
       final mockService = MockAuthService();
       final provider = AuthProvider(mockService);
       await provider.initialize();
@@ -166,8 +216,17 @@ void main() {
 
       expect(provider.isAuthenticated, isTrue);
       expect(find.byType(LoginScreen), findsNothing);
-      expect(find.byType(AuthenticatedPlaceholderScreen), findsOneWidget);
-      expect(find.text('Welcome, Sara Ahmed!'), findsOneWidget);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.text('Sara'), findsOneWidget);
+      expect(find.text('SA'), findsOneWidget);
+      expect(find.byKey(const Key('home_header_unread_badge')), findsOneWidget);
+      expect(find.text('Blood Glucose'), findsOneWidget);
+      expect(find.text('Reminders'), findsOneWidget);
+      expect(find.text('Prediabetes Risk'), findsOneWidget);
+      expect(
+        find.text('Screening tool only — this is not a medical diagnosis.'),
+        findsOneWidget,
+      );
     });
   });
 }
