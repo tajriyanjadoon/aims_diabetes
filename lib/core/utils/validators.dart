@@ -11,6 +11,8 @@
 abstract final class AppValidators {
   static const int minPasswordLength = 8;
   static const int otpLength = 6;
+  static const double minGlucoseMgDl = 20.0;
+  static const double maxGlucoseMgDl = 600.0;
 
   /// Full password requirements, shown below password-creation fields.
   static const String passwordRequirementsText =
@@ -85,6 +87,19 @@ abstract final class AppValidators {
     if (trimmed.isEmpty) return 'Please enter the 6-digit code';
     if (!_otpRegex.hasMatch(trimmed)) {
       return 'Code must be exactly $otpLength digits';
+    }
+    return null;
+  }
+
+  /// Validates a blood glucose reading input (format and plausible meter range
+  /// `20–600 mg/dL` only; performs no medical or diagnostic evaluation).
+  static String? glucoseValue(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter a glucose value';
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid number';
+    if (parsed < minGlucoseMgDl || parsed > maxGlucoseMgDl) {
+      return 'Value must be between ${minGlucoseMgDl.toInt()} and ${maxGlucoseMgDl.toInt()} mg/dL';
     }
     return null;
   }

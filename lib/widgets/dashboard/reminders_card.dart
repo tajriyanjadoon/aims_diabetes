@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/dashboard_model.dart';
+
+/// "Reminders" section for the Home Dashboard matching Figma node `9:64`.
+///
+/// Renders the section header with a `"See all"` link followed by a grouped
+/// surface card listing each [DashboardReminder] row with bare semantic icons.
+class RemindersCard extends StatelessWidget {
+  const RemindersCard({
+    super.key,
+    required this.reminders,
+  });
+
+  final List<DashboardReminder> reminders;
+
+  void _onSeeAllTap(BuildContext context) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Reminders — Coming soon'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  IconData _iconForCategory(String category) {
+    switch (category.trim().toLowerCase()) {
+      case 'medication':
+      case 'med':
+      case 'pill':
+        return Icons.medication_outlined;
+      case 'water':
+      case 'hydration':
+        return Icons.water_drop_outlined;
+      case 'meal':
+      case 'food':
+        return Icons.restaurant_outlined;
+      default:
+        return Icons.notifications_none_rounded;
+    }
+  }
+
+  Color _colorForCategory(AppThemeColors colors, String category) {
+    switch (category.trim().toLowerCase()) {
+      case 'medication':
+      case 'med':
+      case 'pill':
+        return colors.warningFill;
+      case 'water':
+      case 'hydration':
+        return colors.infoFill;
+      case 'meal':
+      case 'food':
+        return colors.successFill;
+      default:
+        return colors.bgPrimary;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+
+    return Column(
+      key: const Key('dashboard_reminders_section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Reminders',
+              style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+            ),
+            InkWell(
+              key: const Key('dashboard_reminders_see_all'),
+              onTap: () => _onSeeAllTap(context),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xxs,
+                  vertical: AppSpacing.xxs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'See all',
+                      style: AppTextStyles.labelStrong.copyWith(
+                        color: colors.textBrand,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: colors.textBrand,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: colors.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(color: colors.borderSubtle),
+          ),
+          child: reminders.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                  child: Text(
+                    'No reminders scheduled for today.',
+                    style: AppTextStyles.bodyDefault.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < reminders.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colors.borderSubtle,
+                        ),
+                      _ReminderRow(
+                        icon: _iconForCategory(reminders[i].category),
+                        iconColor:
+                            _colorForCategory(colors, reminders[i].category),
+                        title: reminders[i].title,
+                        subtitle: reminders[i].subtitle,
+                        timeLabel: reminders[i].timeLabel,
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReminderRow extends StatelessWidget {
+  const _ReminderRow({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.timeLabel,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final String timeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(icon, color: iconColor, size: AppSpacing.xl),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.labelStrong.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.captionDefault.copyWith(
+                    color: colors.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            timeLabel,
+            style: AppTextStyles.captionStrong.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
