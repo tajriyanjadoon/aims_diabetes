@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../models/water_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
+import '../../providers/glucose_provider.dart';
+import '../../providers/water_provider.dart';
 import '../../widgets/common/state_views.dart';
 import '../../widgets/dashboard/glucose_card.dart';
 import '../../widgets/dashboard/quick_actions_row.dart';
@@ -32,7 +35,44 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<DashboardProvider>().loadDashboard();
+      // Single source of truth for glucose: load GlucoseProvider alongside
+      // DashboardProvider (relies on duplicate-request guard).
+      try {
+        context.read<GlucoseProvider>().loadReadings();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without GlucoseProvider.
+      }
+      // Single source of truth for water: load WaterProvider alongside
+      // DashboardProvider (relies on duplicate-request guard).
+      try {
+        context.read<WaterProvider>().loadToday();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without WaterProvider.
+      }
     });
+  }
+
+  Future<void> _handleRefresh(BuildContext context) async {
+    final dashboardFuture =
+        context.read<DashboardProvider>().loadDashboard(refresh: true);
+    Future<void>? glucoseFuture;
+    try {
+      glucoseFuture =
+          context.read<GlucoseProvider>().loadReadings(refresh: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without GlucoseProvider.
+    }
+    Future<void>? waterFuture;
+    try {
+      waterFuture = context.read<WaterProvider>().loadToday(refresh: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without WaterProvider.
+    }
+    await Future.wait([
+      dashboardFuture,
+      ?glucoseFuture,
+      ?waterFuture,
+    ]);
   }
 
   String _greetingForHour(int hour) {
@@ -70,6 +110,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final dashboard = context.watch<DashboardProvider>();
     final user = context.watch<AuthProvider>().currentUser;
+    // Glucose is sourced from GlucoseProvider (single source of truth);
+    // DashboardProvider.data.glucose is left unused for now.
+    GlucoseProvider? glucoseProvider;
+    try {
+      glucoseProvider = context.watch<GlucoseProvider>();
+    } on ProviderNotFoundException catch (_) {
+      glucoseProvider = null;
+    }
+    // Water is sourced from WaterProvider (single source of truth);
+    // DashboardProvider.data.water is left unused for now.
+    WaterProvider? waterProvider;
+    try {
+      waterProvider = context.watch<WaterProvider>();
+    } on ProviderNotFoundException catch (_) {
+      waterProvider = null;
+    }
     final colors = context.appColors;
 
     if (dashboard.data == null && dashboard.isLoading) {
@@ -85,20 +141,27 @@ class _HomeScreenState extends State<HomeScreen> {
       return SafeArea(
         child: ErrorState(
           message: dashboard.errorMessage!,
-          onRetry: () =>
-              context.read<DashboardProvider>().loadDashboard(refresh: true),
+          onRetry: () => _handleRefresh(context),
         ),
       );
     }
 
     final data = dashboard.data;
     final unreadCount = data?.unreadNotifications ?? 0;
-    final glucose = data?.glucose;
+    final latestGlucose = glucoseProvider?.latestReading;
+    final glucoseSeries = glucoseProvider?.dailySeries ?? const [];
+    final isGlucoseLoading = glucoseProvider != null &&
+        glucoseProvider.isLoading &&
+        !glucoseProvider.hasLoaded;
+    final waterSummary =
+        waterProvider?.summary ?? const WaterDailySummary.empty();
+    final isWaterLoading = waterProvider != null &&
+        waterProvider.isLoading &&
+        !waterProvider.hasLoaded;
 
     return RefreshIndicator(
       color: colors.bgPrimary,
-      onRefresh: () =>
-          context.read<DashboardProvider>().loadDashboard(refresh: true),
+      onRefresh: () => _handleRefresh(context),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: AppSpacing.xxxl * 3),
@@ -123,23 +186,29 @@ class _HomeScreenState extends State<HomeScreen> {
                       unreadNotifications: unreadCount,
                       onBellTap: () => _onNotificationsTap(context),
                     ),
-                    if (glucose != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        // Opens the full Glucose Tracking screen.
-                        child: GestureDetector(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const GlucoseScreen(),
-                              ),
-                            );
-                          },
-                          child: GlucoseCard(glucose: glucose),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                      ),
+                      // Opens the full Glucose Tracking screen.
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const GlucoseScreen(),
+                            ),
+                          );
+                        },
+                        child: GlucoseCard(
+                          latestReading:
+                              isGlucoseLoading ? null : latestGlucose,
+                          dailySeries: isGlucoseLoading
+                              ? const []
+                              : glucoseSeries,
+                          isLoading: isGlucoseLoading,
                         ),
                       ),
+                    ),
                   ],
                 ),
               ],
@@ -154,7 +223,8 @@ class _HomeScreenState extends State<HomeScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: SummarySection(
-                  water: data.water,
+                  water: waterSummary,
+                  isWaterLoading: isWaterLoading,
                   exercise: data.exercise,
                   medication: data.medication,
                 ),

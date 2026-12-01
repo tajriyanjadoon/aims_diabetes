@@ -5,8 +5,10 @@ import '../../core/theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/glucose_provider.dart';
+import '../../providers/water_provider.dart';
 import '../../widgets/common/primary_button.dart';
 import '../glucose/add_glucose_reading_screen.dart';
+import '../water/add_water_screen.dart';
 import 'home_screen.dart';
 
 /// Authenticated application shell for AIMS-Diabetes.
@@ -123,11 +125,21 @@ class _MainShellState extends State<MainShell> {
   void _handleQuickAddTap(BuildContext sheetContext, String label) {
     Navigator.of(sheetContext).pop();
     if (label == 'Log Blood Glucose') {
-      // Pops with the "Reading added" SnackBar on save. Note: the Home
-      // GlucoseCard reflects its own mock source until backend integration.
+      // Pops with the "Reading added" SnackBar on save. Home GlucoseCard
+      // watches GlucoseProvider directly and updates immediately.
       Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => const AddGlucoseReadingScreen(),
+        ),
+      );
+      return;
+    }
+    if (label == 'Log Water') {
+      // Pops with the "Water added" SnackBar on save. Home Water summary tile
+      // watches WaterProvider directly and updates immediately.
+      Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => const AddWaterScreen(),
         ),
       );
       return;
@@ -394,6 +406,11 @@ class _ProfilePlaceholderTab extends StatelessWidget {
       context.read<GlucoseProvider>().clear();
     } on ProviderNotFoundException catch (_) {
       // Allows isolated AuthGate widget tests to run without GlucoseProvider.
+    }
+    try {
+      context.read<WaterProvider>().clear();
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated AuthGate widget tests to run without WaterProvider.
     }
     context.read<AuthProvider>().logout();
   }

@@ -2,20 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../models/dashboard_model.dart';
+import '../../models/water_model.dart';
+import '../../screens/water/water_screen.dart';
 
 /// "Today's summary" dashboard section matching Figma node `9:28`.
 ///
-/// Renders 3 equal [SummaryStatTile] cards for Water, Exercise, and Medication
-/// driven by the aggregate [DashboardData] sub-models.
+/// Renders 3 equal [SummaryStatTile] cards:
+/// - Water: sourced from `WaterProvider` ([WaterDailySummary]) as the single
+///   source of truth (`DashboardData.water` is left unused for now).
+/// - Exercise & Medication: still driven by [DashboardData] sub-models.
 class SummarySection extends StatelessWidget {
   const SummarySection({
     super.key,
     required this.water,
+    this.isWaterLoading = false,
     required this.exercise,
     required this.medication,
   });
 
-  final DashboardWaterSummary water;
+  final WaterDailySummary water;
+  final bool isWaterLoading;
   final DashboardExerciseSummary exercise;
   final DashboardMedicationSummary medication;
 
@@ -43,14 +49,25 @@ class SummarySection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: SummaryStatTile(
-                icon: Icons.water_drop_outlined,
-                iconColor: colors.infoFill,
-                progressColor: colors.infoFill,
-                value: _formatLiters(water.consumedLiters),
-                unit: '/ ${_formatLiters(water.goalLiters)}L',
-                label: 'Water',
-                progress: water.progress,
+              // Opens the full Water Intake screen.
+              child: GestureDetector(
+                key: const Key('dashboard_water_tile'),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WaterScreen(),
+                    ),
+                  );
+                },
+                child: SummaryStatTile(
+                  icon: Icons.water_drop_outlined,
+                  iconColor: colors.infoFill,
+                  progressColor: colors.infoFill,
+                  value: isWaterLoading ? '--' : _formatLiters(water.totalLiters),
+                  unit: '/ ${_formatLiters(water.goalLiters)}L',
+                  label: 'Water',
+                  progress: isWaterLoading ? 0.0 : water.progress,
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),

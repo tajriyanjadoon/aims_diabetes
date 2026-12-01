@@ -8,6 +8,7 @@ import 'providers/auth_provider.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/glucose_provider.dart';
 import 'providers/password_reset_provider.dart';
+import 'providers/water_provider.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +28,7 @@ class MyApp extends StatelessWidget {
     this.passwordResetProvider,
     this.dashboardProvider,
     this.glucoseProvider,
+    this.waterProvider,
   });
 
   /// Optional [AuthProvider] instance for testing and custom injection.
@@ -40,6 +42,9 @@ class MyApp extends StatelessWidget {
 
   /// Optional [GlucoseProvider] instance for testing and custom injection.
   final GlucoseProvider? glucoseProvider;
+
+  /// Optional [WaterProvider] instance for testing and custom injection.
+  final WaterProvider? waterProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +79,14 @@ class MyApp extends StatelessWidget {
         else
           ChangeNotifierProvider<GlucoseProvider>(
             create: (_) => GlucoseProvider(),
+          ),
+        if (waterProvider != null)
+          ChangeNotifierProvider<WaterProvider>.value(
+            value: waterProvider!,
+          )
+        else
+          ChangeNotifierProvider<WaterProvider>(
+            create: (_) => WaterProvider(),
           ),
       ],
       child: MaterialApp(

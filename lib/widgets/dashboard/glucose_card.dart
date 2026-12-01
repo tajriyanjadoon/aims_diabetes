@@ -2,20 +2,35 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
-import '../../models/dashboard_model.dart';
+import '../../models/glucose_model.dart';
 
 /// Blood Glucose hero card for the Home Dashboard (Figma node `8:31`).
 ///
-/// Displays the latest glucose reading, flat semantic status indicator, reading
-/// context and formatted timestamp, trend indicator, and a pure [CustomPainter]
-/// sparkline without external charting packages.
+/// Sourced directly from the Glucose module (`GlucoseProvider`: [latestReading]
+/// and 7-day [dailySeries]) so readings added anywhere in the app immediately
+/// update the Home dashboard. Renders the latest glucose value, flat semantic
+/// status indicator, context and formatted timestamp, an informational trend
+/// label derived from [dailySeries], and a gap-safe [CustomPainter] sparkline.
 class GlucoseCard extends StatelessWidget {
   const GlucoseCard({
     super.key,
-    required this.glucose,
+    required this.latestReading,
+    this.dailySeries = const [],
+    this.unit = 'mg/dL',
+    this.isLoading = false,
   });
 
-  final DashboardGlucoseSummary glucose;
+  /// Latest reading from `GlucoseProvider.latestReading`, or `null` when empty.
+  final GlucoseLog? latestReading;
+
+  /// Ordered 7-day daily averages (oldest → newest) from `GlucoseSummary.dailySeries`.
+  final List<GlucoseDailyPoint> dailySeries;
+
+  /// Display unit (`mg/dL`).
+  final String unit;
+
+  /// True while initial glucose readings are still loading.
+  final bool isLoading;
 
   String _formatReading(double value) {
     if (value == value.roundToDouble()) {
@@ -36,6 +51,24 @@ class GlucoseCard extends StatelessWidget {
       return colors.successText;
     }
     return colors.infoText;
+  }
+
+  /// Computes a simple informational trend comparing the latest non-null day
+  /// in [dailySeries] against the previous non-null day.
+  String _computeTrendLabel() {
+    final nonNullValues = dailySeries
+        .map((p) => p.averageGlucose)
+        .whereType<double>()
+        .toList(growable: false);
+    if (nonNullValues.length < 2) return '';
+
+    final latest = nonNullValues.last;
+    final previous = nonNullValues[nonNullValues.length - 2];
+    final delta = latest - previous;
+
+    if (delta.abs() <= 5.0) return 'Stable vs. yesterday';
+    if (delta > 5.0) return 'Up vs. yesterday';
+    return 'Down vs. yesterday';
   }
 
   IconData _trendIcon(String label) {
@@ -108,9 +141,24 @@ class GlucoseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final statusColor = _statusColor(colors, glucose.status);
-    final timestampText = _formatTimestamp(glucose.recordedAt);
-    final trendText = glucose.trendLabel?.trim() ?? '';
+    final reading = latestReading;
+    final sparklinePoints = dailySeries
+        .map((p) => p.averageGlucose)
+        .toList(growable: false);
+
+    final statusColor = reading != null
+        ? _statusColor(colors, reading.status)
+        : colors.textTertiary;
+    final timestampText = _formatTimestamp(reading?.recordedAt);
+    final trendText = reading != null ? _computeTrendLabel() : '';
+
+    final subtitleText = reading != null
+        ? '${reading.measurementType} · $unit'
+        : (isLoading ? 'Loading latest reading...' : 'No readings yet');
+
+    final metaText = reading != null
+        ? (timestampText.isNotEmpty ? timestampText : reading.measurementType)
+        : (isLoading ? 'Syncing readings' : 'Tap to log your first reading');
 
     return Container(
       key: const Key('dashboard_glucose_card'),
@@ -131,7 +179,7 @@ class GlucoseCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // ── Top Row: Icon Chip + Title + Status Pill ──────────────────────
+          // ── Top Row: Icon Chip + Title + Flat Status Indicator ────────────
           Row(
             children: [
               Container(
@@ -160,7 +208,7 @@ class GlucoseCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${glucose.measurementType} · ${glucose.unit}',
+                      subtitleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.captionDefault.copyWith(
@@ -170,27 +218,39 @@ class GlucoseCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: AppSpacing.xs,
-                    height: AppSpacing.xs,
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      shape: BoxShape.circle,
+              if (reading != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: AppSpacing.xs,
+                      height: AppSpacing.xs,
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.xxs + 2),
-                  Text(
-                    glucose.status,
-                    style: AppTextStyles.captionStrong.copyWith(
-                      color: statusColor,
+                    const SizedBox(width: AppSpacing.xxs + 2),
+                    Text(
+                      reading.status,
+                      style: AppTextStyles.captionStrong.copyWith(
+                        color: statusColor,
+                      ),
                     ),
+                  ],
+                ),
+              ] else if (isLoading) ...[
+                const SizedBox(width: AppSpacing.xs),
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.bgPrimary,
                   ),
-                ],
-              ),
+                ),
+              ],
             ],
           ),
 
@@ -202,14 +262,16 @@ class GlucoseCard extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                _formatReading(glucose.glucoseValue),
+                reading != null ? _formatReading(reading.glucoseValue) : '--',
                 style: AppTextStyles.displayNumber.copyWith(
-                  color: colors.textPrimary,
+                  color: reading != null
+                      ? colors.textPrimary
+                      : colors.textTertiary,
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
               Text(
-                glucose.unit,
+                unit,
                 style: AppTextStyles.bodyMedium.copyWith(
                   color: colors.textSecondary,
                 ),
@@ -219,14 +281,12 @@ class GlucoseCard extends StatelessWidget {
 
           const SizedBox(height: AppSpacing.sm),
 
-          // ── Meta Row: Context / Timestamp + Trend ─────────────────────────
+          // ── Meta Row: Timestamp + Informational Trend ─────────────────────
           Row(
             children: [
               Expanded(
                 child: Text(
-                  timestampText.isNotEmpty
-                      ? timestampText
-                      : glucose.measurementType,
+                  metaText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.captionDefault.copyWith(
@@ -265,14 +325,14 @@ class GlucoseCard extends StatelessWidget {
 
           const SizedBox(height: AppSpacing.md),
 
-          // ── Sparkline (Pure CustomPainter) ────────────────────────────────
+          // ── Sparkline (Pure CustomPainter, gap-safe) ──────────────────────
           SizedBox(
             height: 44,
             width: double.infinity,
             child: CustomPaint(
               key: const Key('dashboard_glucose_sparkline'),
               painter: _GlucoseSparklinePainter(
-                points: glucose.sparklinePoints,
+                points: sparklinePoints,
                 lineColor: colors.bgPrimary,
                 dotFillColor: colors.bgSurface,
               ),
@@ -284,10 +344,12 @@ class GlucoseCard extends StatelessWidget {
   }
 }
 
-/// Draws a smooth glucose trend sparkline with a soft area fill and end-point dot.
+/// Draws a smooth glucose trend sparkline with a soft area fill and end-point
+/// dot from nullable daily averages, breaking cleanly on gap days (`null`)
+/// rather than dropping to zero.
 ///
-/// Degrades gracefully when given 0 points (draws nothing) or 1 point
-/// (draws a flat baseline and a single end-point dot).
+/// Degrades gracefully when given 0 non-null points (draws nothing) or 1
+/// non-null point (draws a flat baseline and a single end-point dot).
 class _GlucoseSparklinePainter extends CustomPainter {
   const _GlucoseSparklinePainter({
     required this.points,
@@ -295,13 +357,16 @@ class _GlucoseSparklinePainter extends CustomPainter {
     required this.dotFillColor,
   });
 
-  final List<double> points;
+  final List<double?> points;
   final Color lineColor;
   final Color dotFillColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (points.isEmpty || size.width <= 0 || size.height <= 0) return;
+
+    final nonNullValues = points.whereType<double>().toList(growable: false);
+    if (nonNullValues.isEmpty) return;
 
     const dotRadius = 4.5;
     const verticalPad = 6.0;
@@ -316,8 +381,8 @@ class _GlucoseSparklinePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Single-point fallback: draw a subtle flat baseline + end dot.
-    if (points.length == 1) {
+    // Single non-null point fallback: subtle flat baseline + end dot.
+    if (nonNullValues.length == 1) {
       final midY = size.height / 2;
       final start = Offset(horizontalPad, midY);
       final end = Offset(size.width - horizontalPad, midY);
@@ -326,45 +391,39 @@ class _GlucoseSparklinePainter extends CustomPainter {
       return;
     }
 
-    double minVal = points.first;
-    double maxVal = points.first;
-    for (final p in points) {
+    double minVal = nonNullValues.first;
+    double maxVal = nonNullValues.first;
+    for (final p in nonNullValues) {
       if (p < minVal) minVal = p;
       if (p > maxVal) maxVal = p;
     }
     final range = maxVal - minVal;
+    final stepX = points.length > 1 ? drawWidth / (points.length - 1) : 0.0;
 
-    final offsets = <Offset>[];
-    final stepX = drawWidth / (points.length - 1);
+    // Split non-null points into contiguous runs so gap days break the line.
+    final runs = <List<Offset>>[];
+    var currentRun = <Offset>[];
+    Offset? lastOffset;
 
     for (var i = 0; i < points.length; i++) {
-      final x = horizontalPad + stepX * i;
-      final normalizedY = range == 0 ? 0.5 : (points[i] - minVal) / range;
-      final y = verticalPad + drawHeight * (1 - normalizedY);
-      offsets.add(Offset(x, y));
+      final value = points[i];
+      if (value != null) {
+        final x = points.length == 1
+            ? horizontalPad + drawWidth / 2
+            : horizontalPad + stepX * i;
+        final normalizedY = range == 0 ? 0.5 : (value - minVal) / range;
+        final y = verticalPad + drawHeight * (1 - normalizedY);
+        final offset = Offset(x, y);
+        currentRun.add(offset);
+        lastOffset = offset;
+      } else if (currentRun.isNotEmpty) {
+        runs.add(currentRun);
+        currentRun = <Offset>[];
+      }
     }
-
-    // Build smooth cubic curve through the points.
-    final strokePath = Path()..moveTo(offsets.first.dx, offsets.first.dy);
-    for (var i = 0; i < offsets.length - 1; i++) {
-      final current = offsets[i];
-      final next = offsets[i + 1];
-      final controlX = (current.dx + next.dx) / 2;
-      strokePath.cubicTo(
-        controlX,
-        current.dy,
-        controlX,
-        next.dy,
-        next.dx,
-        next.dy,
-      );
+    if (currentRun.isNotEmpty) {
+      runs.add(currentRun);
     }
-
-    // Soft gradient fill beneath the curve.
-    final fillPath = Path.from(strokePath)
-      ..lineTo(offsets.last.dx, size.height)
-      ..lineTo(offsets.first.dx, size.height)
-      ..close();
 
     final fillPaint = Paint()
       ..shader = LinearGradient(
@@ -376,9 +435,36 @@ class _GlucoseSparklinePainter extends CustomPainter {
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
-    canvas.drawPath(fillPath, fillPaint);
-    canvas.drawPath(strokePath, linePaint);
-    _drawEndDot(canvas, offsets.last, dotRadius);
+    for (final run in runs) {
+      if (run.length < 2) continue;
+
+      final strokePath = Path()..moveTo(run.first.dx, run.first.dy);
+      for (var i = 0; i < run.length - 1; i++) {
+        final current = run[i];
+        final next = run[i + 1];
+        final controlX = (current.dx + next.dx) / 2;
+        strokePath.cubicTo(
+          controlX,
+          current.dy,
+          controlX,
+          next.dy,
+          next.dx,
+          next.dy,
+        );
+      }
+
+      final fillPath = Path.from(strokePath)
+        ..lineTo(run.last.dx, size.height)
+        ..lineTo(run.first.dx, size.height)
+        ..close();
+
+      canvas.drawPath(fillPath, fillPaint);
+      canvas.drawPath(strokePath, linePaint);
+    }
+
+    if (lastOffset != null) {
+      _drawEndDot(canvas, lastOffset, dotRadius);
+    }
   }
 
   void _drawEndDot(Canvas canvas, Offset center, double radius) {

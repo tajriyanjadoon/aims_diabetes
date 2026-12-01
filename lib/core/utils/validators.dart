@@ -13,6 +13,8 @@ abstract final class AppValidators {
   static const int otpLength = 6;
   static const double minGlucoseMgDl = 20.0;
   static const double maxGlucoseMgDl = 600.0;
+  static const int minWaterMl = 1;
+  static const int maxWaterMl = 3000;
 
   /// Full password requirements, shown below password-creation fields.
   static const String passwordRequirementsText =
@@ -100,6 +102,19 @@ abstract final class AppValidators {
     if (parsed == null) return 'Enter a valid number';
     if (parsed < minGlucoseMgDl || parsed > maxGlucoseMgDl) {
       return 'Value must be between ${minGlucoseMgDl.toInt()} and ${maxGlucoseMgDl.toInt()} mg/dL';
+    }
+    return null;
+  }
+
+  /// Validates a single water intake amount in milliliters (format and
+  /// plausible per-log range `1–3000 mL` only).
+  static String? waterAmountMl(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter a water amount';
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid whole number';
+    if (parsed < minWaterMl || parsed > maxWaterMl) {
+      return 'Amount must be between $minWaterMl and $maxWaterMl mL';
     }
     return null;
   }
