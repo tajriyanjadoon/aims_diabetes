@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/dashboard_model.dart';
 import '../../models/water_model.dart';
+import '../../screens/exercise/exercise_screen.dart';
 import '../../screens/water/water_screen.dart';
 
 /// "Today's summary" dashboard section matching Figma node `9:28`.
@@ -72,14 +73,25 @@ class SummarySection extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: SummaryStatTile(
-                icon: Icons.monitor_heart_outlined,
-                iconColor: colors.successFill,
-                progressColor: colors.successFill,
-                value: '${exercise.activeMinutes}',
-                unit: 'min',
-                label: 'Exercise',
-                progress: exercise.progress,
+              // TEMPORARY (Task 3a): Makes the Home Exercise tile tappable so
+              // ExerciseScreen is device-testable. Full wiring is Task 5.
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ExerciseScreen(),
+                    ),
+                  );
+                },
+                child: SummaryStatTile(
+                  icon: Icons.monitor_heart_outlined,
+                  iconColor: colors.successFill,
+                  progressColor: colors.successFill,
+                  value: '${exercise.activeMinutes}',
+                  unit: 'min',
+                  label: 'Exercise',
+                  progress: exercise.progress,
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),

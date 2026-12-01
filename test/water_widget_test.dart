@@ -37,7 +37,6 @@ void main() {
       (tester) async {
         final service = MockWaterService(
           simulatedDelay: Duration.zero,
-          clock: () => DateTime(2026, 11, 30, 14, 0),
         );
         final provider = WaterProvider(service);
 
@@ -95,7 +94,6 @@ void main() {
       (tester) async {
         final service = MockWaterService(
           simulatedDelay: Duration.zero,
-          clock: () => DateTime(2026, 11, 30, 14, 0),
         );
         final provider = WaterProvider(service);
 
@@ -172,7 +170,6 @@ void main() {
       (tester) async {
         final service = MockWaterService(
           simulatedDelay: Duration.zero,
-          clock: () => DateTime(2026, 11, 30, 14, 0),
         );
         final provider = WaterProvider(service);
 
@@ -232,7 +229,6 @@ void main() {
         final waterProvider = WaterProvider(
           MockWaterService(
             simulatedDelay: Duration.zero,
-            clock: () => DateTime(2026, 11, 30, 14, 0),
           ),
         );
 
@@ -255,7 +251,6 @@ void main() {
         final waterProvider = WaterProvider(
           MockWaterService(
             simulatedDelay: Duration.zero,
-            clock: () => DateTime(2026, 11, 30, 14, 0),
           ),
         );
 
