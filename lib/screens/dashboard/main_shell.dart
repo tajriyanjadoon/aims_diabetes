@@ -6,8 +6,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
+import '../../providers/medication_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../widgets/common/primary_button.dart';
+import '../exercise/log_workout_screen.dart';
 import '../glucose/add_glucose_reading_screen.dart';
 import '../water/add_water_screen.dart';
 import 'home_screen.dart';
@@ -141,6 +143,16 @@ class _MainShellState extends State<MainShell> {
       Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => const AddWaterScreen(),
+        ),
+      );
+      return;
+    }
+    if (label == 'Log Exercise') {
+      // Pops with the "Workout added" SnackBar on save. Home Exercise summary
+      // tile watches ExerciseProvider directly and updates immediately.
+      Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => const LogWorkoutScreen(),
         ),
       );
       return;
@@ -417,6 +429,11 @@ class _ProfilePlaceholderTab extends StatelessWidget {
       context.read<ExerciseProvider>().clear();
     } on ProviderNotFoundException catch (_) {
       // Allows isolated AuthGate widget tests to run without ExerciseProvider.
+    }
+    try {
+      context.read<MedicationProvider>().clear();
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated AuthGate widget tests to run without MedicationProvider.
     }
     context.read<AuthProvider>().logout();
   }

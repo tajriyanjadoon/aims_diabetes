@@ -1,30 +1,38 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../models/dashboard_model.dart';
+import '../../models/exercise_model.dart';
+import '../../models/medication_model.dart';
 import '../../models/water_model.dart';
 import '../../screens/exercise/exercise_screen.dart';
+import '../../screens/medication/medication_screen.dart';
 import '../../screens/water/water_screen.dart';
 
 /// "Today's summary" dashboard section matching Figma node `9:28`.
 ///
-/// Renders 3 equal [SummaryStatTile] cards:
-/// - Water: sourced from `WaterProvider` ([WaterDailySummary]) as the single
-///   source of truth (`DashboardData.water` is left unused for now).
-/// - Exercise & Medication: still driven by [DashboardData] sub-models.
+/// Renders 3 equal [SummaryStatTile] cards — all backed by their respective
+/// feature providers as single sources of truth (`DashboardData.water`,
+/// `DashboardData.exercise`, and `DashboardData.medication` are left unused):
+/// - Water: `WaterProvider` ([WaterDailySummary])
+/// - Exercise: `ExerciseProvider` ([ExerciseSummary])
+/// - Medication: `MedicationProvider` ([MedicationSummary])
 class SummarySection extends StatelessWidget {
   const SummarySection({
     super.key,
     required this.water,
     this.isWaterLoading = false,
     required this.exercise,
+    this.isExerciseLoading = false,
     required this.medication,
+    this.isMedicationLoading = false,
   });
 
   final WaterDailySummary water;
   final bool isWaterLoading;
-  final DashboardExerciseSummary exercise;
-  final DashboardMedicationSummary medication;
+  final ExerciseSummary exercise;
+  final bool isExerciseLoading;
+  final MedicationSummary medication;
+  final bool isMedicationLoading;
 
   String _formatLiters(double value) {
     if (value == value.roundToDouble()) {
@@ -68,14 +76,15 @@ class SummarySection extends StatelessWidget {
                   unit: '/ ${_formatLiters(water.goalLiters)}L',
                   label: 'Water',
                   progress: isWaterLoading ? 0.0 : water.progress,
+                  isLoading: isWaterLoading,
                 ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              // TEMPORARY (Task 3a): Makes the Home Exercise tile tappable so
-              // ExerciseScreen is device-testable. Full wiring is Task 5.
+              // Opens the full Exercise Tracking screen.
               child: GestureDetector(
+                key: const Key('dashboard_exercise_tile'),
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -87,22 +96,38 @@ class SummarySection extends StatelessWidget {
                   icon: Icons.monitor_heart_outlined,
                   iconColor: colors.successFill,
                   progressColor: colors.successFill,
-                  value: '${exercise.activeMinutes}',
+                  value: isExerciseLoading ? '--' : '${exercise.todayMinutes}',
                   unit: 'min',
                   label: 'Exercise',
-                  progress: exercise.progress,
+                  progress: isExerciseLoading ? 0.0 : exercise.progress,
+                  isLoading: isExerciseLoading,
                 ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: SummaryStatTile(
-                icon: Icons.medication_outlined,
-                iconColor: colors.warningFill,
-                progressColor: colors.warningFill,
-                value: '${medication.takenDoses}/${medication.totalDoses}',
-                label: 'Medication',
-                progress: medication.progress,
+              // Opens the full Medications screen.
+              child: GestureDetector(
+                key: const Key('dashboard_medication_tile'),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MedicationScreen(),
+                    ),
+                  );
+                },
+                child: SummaryStatTile(
+                  icon: Icons.medication_outlined,
+                  iconColor: colors.warningFill,
+                  progressColor: colors.warningFill,
+                  value: isMedicationLoading
+                      ? '--'
+                      : '${medication.todayTaken}/${medication.todayTotal}',
+                  label: 'Medication',
+                  progress:
+                      isMedicationLoading ? 0.0 : medication.todayProgress,
+                  isLoading: isMedicationLoading,
+                ),
               ),
             ),
           ],
@@ -123,6 +148,7 @@ class SummaryStatTile extends StatelessWidget {
     this.unit,
     required this.label,
     required this.progress,
+    this.isLoading = false,
   });
 
   final IconData icon;
@@ -132,6 +158,7 @@ class SummaryStatTile extends StatelessWidget {
   final String? unit;
   final String label;
   final double progress;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -191,21 +218,27 @@ class SummaryStatTile extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.full),
-            child: Container(
-              height: AppSpacing.xs - 2,
-              width: double.infinity,
-              color: colors.bgSurfaceAlt,
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: clampedProgress,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: progressColor,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
+            child: isLoading
+                ? LinearProgressIndicator(
+                    minHeight: AppSpacing.xs - 2,
+                    backgroundColor: colors.bgSurfaceAlt,
+                    valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+                  )
+                : Container(
+                    height: AppSpacing.xs - 2,
+                    width: double.infinity,
+                    color: colors.bgSurfaceAlt,
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: clampedProgress,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: progressColor,
+                          borderRadius: BorderRadius.circular(AppRadius.full),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ],
       ),

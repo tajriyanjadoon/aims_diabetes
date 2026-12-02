@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../models/dashboard_model.dart';
+import '../../models/exercise_model.dart';
+import '../../models/medication_model.dart';
 import '../../models/water_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
+import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
+import '../../providers/medication_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../widgets/common/state_views.dart';
 import '../../widgets/dashboard/glucose_card.dart';
@@ -13,6 +18,7 @@ import '../../widgets/dashboard/quick_actions_row.dart';
 import '../../widgets/dashboard/reminders_card.dart';
 import '../../widgets/dashboard/risk_card.dart';
 import '../../widgets/dashboard/summary_section.dart';
+import '../../widgets/medication/medication_dose_tile.dart';
 import '../glucose/glucose_screen.dart';
 
 /// Home Dashboard screen (Phase 3 complete).
@@ -49,6 +55,20 @@ class _HomeScreenState extends State<HomeScreen> {
       } on ProviderNotFoundException catch (_) {
         // Allows isolated AuthGate widget tests to run without WaterProvider.
       }
+      // Single source of truth for exercise: load ExerciseProvider alongside
+      // DashboardProvider (relies on duplicate-request guard).
+      try {
+        context.read<ExerciseProvider>().loadToday();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without ExerciseProvider.
+      }
+      // Single source of truth for medication: load MedicationProvider alongside
+      // DashboardProvider (relies on duplicate-request guard).
+      try {
+        context.read<MedicationProvider>().loadToday();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without MedicationProvider.
+      }
     });
   }
 
@@ -68,11 +88,67 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       // Allows isolated widget tests to run without WaterProvider.
     }
+    Future<void>? exerciseFuture;
+    try {
+      exerciseFuture =
+          context.read<ExerciseProvider>().loadToday(refresh: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without ExerciseProvider.
+    }
+    Future<void>? medicationFuture;
+    try {
+      medicationFuture =
+          context.read<MedicationProvider>().loadToday(refresh: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without MedicationProvider.
+    }
     await Future.wait([
       dashboardFuture,
       ?glucoseFuture,
       ?waterFuture,
+      ?exerciseFuture,
+      ?medicationFuture,
     ]);
+  }
+
+  /// Merges live pending medication doses (with reminders enabled) from
+  /// [MedicationProvider] with non-medication reminders (water, meal) from
+  /// [DashboardProvider]. Keeps [RemindersCard] purely presentational.
+  List<DashboardReminder> _buildMergedReminders(
+    List<DashboardReminder> dashboardReminders,
+    MedicationProvider? medicationProvider,
+  ) {
+    if (medicationProvider == null) return dashboardReminders;
+
+    final liveMedicationReminders = medicationProvider.pendingDoses
+        .where((dose) => dose.remindersEnabled)
+        .map(
+          (dose) => DashboardReminder(
+            id: 'med_dose_${dose.id}',
+            title: '${dose.medicationName} ${dose.dosage}'.trim(),
+            subtitle: (dose.notes != null && dose.notes!.trim().isNotEmpty)
+                ? dose.notes!.trim()
+                : 'Scheduled dose',
+            timeLabel: MedicationDoseTile.formatScheduledTime(dose.scheduledAt),
+            category: 'medication',
+            isCompleted: false,
+          ),
+        )
+        .toList(growable: false);
+
+    final nonMedicationReminders = dashboardReminders
+        .where(
+          (r) =>
+              r.category.trim().toLowerCase() != 'medication' &&
+              r.category.trim().toLowerCase() != 'med' &&
+              r.category.trim().toLowerCase() != 'pill',
+        )
+        .toList(growable: false);
+
+    return <DashboardReminder>[
+      ...liveMedicationReminders,
+      ...nonMedicationReminders,
+    ];
   }
 
   String _greetingForHour(int hour) {
@@ -126,6 +202,22 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       waterProvider = null;
     }
+    // Exercise is sourced from ExerciseProvider (single source of truth);
+    // DashboardProvider.data.exercise is left unused for now.
+    ExerciseProvider? exerciseProvider;
+    try {
+      exerciseProvider = context.watch<ExerciseProvider>();
+    } on ProviderNotFoundException catch (_) {
+      exerciseProvider = null;
+    }
+    // Medication is sourced from MedicationProvider (single source of truth);
+    // DashboardProvider.data.medication is left unused for now.
+    MedicationProvider? medicationProvider;
+    try {
+      medicationProvider = context.watch<MedicationProvider>();
+    } on ProviderNotFoundException catch (_) {
+      medicationProvider = null;
+    }
     final colors = context.appColors;
 
     if (dashboard.data == null && dashboard.isLoading) {
@@ -158,6 +250,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final isWaterLoading = waterProvider != null &&
         waterProvider.isLoading &&
         !waterProvider.hasLoaded;
+    final exerciseSummary =
+        exerciseProvider?.summary ?? const ExerciseSummary.empty();
+    final isExerciseLoading = exerciseProvider != null &&
+        exerciseProvider.isLoading &&
+        !exerciseProvider.hasLoaded;
+    final medicationSummary =
+        medicationProvider?.summary ?? const MedicationSummary.empty();
+    final isMedicationLoading = medicationProvider != null &&
+        medicationProvider.isLoading &&
+        !medicationProvider.hasLoaded;
+    final mergedReminders = data != null
+        ? _buildMergedReminders(data.reminders, medicationProvider)
+        : const <DashboardReminder>[];
 
     return RefreshIndicator(
       color: colors.bgPrimary,
@@ -225,14 +330,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: SummarySection(
                   water: waterSummary,
                   isWaterLoading: isWaterLoading,
-                  exercise: data.exercise,
-                  medication: data.medication,
+                  exercise: exerciseSummary,
+                  isExerciseLoading: isExerciseLoading,
+                  medication: medicationSummary,
+                  isMedicationLoading: isMedicationLoading,
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: RemindersCard(reminders: data.reminders),
+                child: RemindersCard(reminders: mergedReminders),
               ),
               if (data.risk != null) ...[
                 const SizedBox(height: AppSpacing.lg),

@@ -15,6 +15,12 @@ abstract final class AppValidators {
   static const double maxGlucoseMgDl = 600.0;
   static const int minWaterMl = 1;
   static const int maxWaterMl = 3000;
+  static const int minWorkoutDurationMin = 1;
+  static const int maxWorkoutDurationMin = 600;
+  static const int minWorkoutCalories = 0;
+  static const int maxWorkoutCalories = 5000;
+  static const int maxMedicationNameLength = 80;
+  static const int maxMedicationDosageLength = 40;
 
   /// Full password requirements, shown below password-creation fields.
   static const String passwordRequirementsText =
@@ -115,6 +121,55 @@ abstract final class AppValidators {
     if (parsed == null) return 'Enter a valid whole number';
     if (parsed < minWaterMl || parsed > maxWaterMl) {
       return 'Amount must be between $minWaterMl and $maxWaterMl mL';
+    }
+    return null;
+  }
+
+  /// Validates a workout duration in minutes (format and plausible per-session
+  /// range `1–600 min` only).
+  static String? workoutDurationMin(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter a duration';
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid whole number';
+    if (parsed < minWorkoutDurationMin || parsed > maxWorkoutDurationMin) {
+      return 'Duration must be between $minWorkoutDurationMin and $maxWorkoutDurationMin min';
+    }
+    return null;
+  }
+
+  /// Validates an optional workout calories value in kcal (`null`/empty is
+  /// valid; otherwise format and plausible range `0–5000 kcal` only).
+  static String? workoutCalories(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid whole number';
+    if (parsed < minWorkoutCalories || parsed > maxWorkoutCalories) {
+      return 'Calories must be between $minWorkoutCalories and $maxWorkoutCalories kcal';
+    }
+    return null;
+  }
+
+  /// Validates a medication name (required, non-empty, reasonable length;
+  /// format only, no medical logic).
+  static String? medicationName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter a medication name';
+    if (trimmed.length < 2) return 'Name must be at least 2 characters';
+    if (trimmed.length > maxMedicationNameLength) {
+      return 'Name must be at most $maxMedicationNameLength characters';
+    }
+    return null;
+  }
+
+  /// Validates a medication dose label (required, non-empty, e.g. `500 mg`;
+  /// format only, no medical logic).
+  static String? medicationDose(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter a dose';
+    if (trimmed.length > maxMedicationDosageLength) {
+      return 'Dose must be at most $maxMedicationDosageLength characters';
     }
     return null;
   }
