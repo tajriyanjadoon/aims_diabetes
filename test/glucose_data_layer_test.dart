@@ -183,6 +183,47 @@ void main() {
       }
     });
 
+    test(
+      'seeded today readings always occur at or before now (never future) with 112 Fasting latest',
+      () async {
+        for (final now in [
+          DateTime(2026, 12, 2, 8, 30),
+          DateTime(2026, 12, 2, 0, 20),
+          DateTime(2026, 12, 2, 18, 0),
+        ]) {
+          final service = MockGlucoseService(
+            simulatedDelay: Duration.zero,
+            clock: () => now,
+          );
+
+          final readings = await service.getReadings();
+          expect(readings.first.glucoseValue, 112.0);
+          expect(readings.first.measurementType, 'Fasting');
+
+          final todayReadings = readings
+              .where(
+                (r) =>
+                    r.recordedAt.year == now.year &&
+                    r.recordedAt.month == now.month &&
+                    r.recordedAt.day == now.day,
+              )
+              .toList();
+          expect(todayReadings, hasLength(4));
+          for (final r in todayReadings) {
+            expect(
+              r.recordedAt.isAfter(now),
+              isFalse,
+              reason: 'Seeded glucose reading ${r.id} should not be after $now',
+            );
+          }
+
+          final summary = await service.getSummary(days: 7);
+          expect(summary.averageGlucose, closeTo(118.0, 0.01));
+          expect(summary.timeInRangePercent, closeTo(85.71, 0.05));
+        }
+      },
+    );
+
     test('addReading persists newest-first, classifies status, and updates summary',
         () async {
       final service = MockGlucoseService(

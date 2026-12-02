@@ -46,26 +46,55 @@ class MockWaterService implements WaterService {
   final List<WaterLog> _store;
   late int _nextId;
 
-  /// Parses [dummyWaterJson] via [WaterLog.fromJson] and anchors each seed
-  /// entry to [now]'s local calendar day while preserving its time-of-day.
+  /// Parses [dummyWaterJson] via [WaterLog.fromJson] and places today's seed
+  /// entries in the recent past relative to [now] (clamped inside today's
+  /// local calendar day) so today's logs never show a future timestamp while
+  /// preserving their newest-first ordering (`250, 500, 250, 200 mL`).
   static List<WaterLog> _seedTodayLogs(DateTime now) {
-    return dummyWaterJson.map((json) {
-      final parsed = WaterLog.fromJson(json);
-      final utc = parsed.recordedAt.toUtc();
-      return WaterLog(
-        id: parsed.id,
-        userId: parsed.userId,
-        amountMl: parsed.amountMl,
-        recordedAt: DateTime(
-          now.year,
-          now.month,
-          now.day,
-          utc.hour,
-          utc.minute,
-          utc.second,
-        ),
-      );
-    }).toList();
+    final parsed = dummyWaterJson.map(WaterLog.fromJson).toList();
+    if (parsed.isEmpty) return parsed;
+
+    final todayLocal = DateTime(now.year, now.month, now.day);
+    final orderedNewestFirst = List<WaterLog>.of(parsed)
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+
+    final minutesSinceMidnight = now.hour * 60 + now.minute;
+    final timestamps = <int, DateTime>{};
+    for (var i = 0; i < orderedNewestFirst.length; i++) {
+      final desiredAgo = 45 + i * 90; // ~45m, ~2h15m, ~3h45m, ~5h15m ago
+      final int offsetMin;
+      if (minutesSinceMidnight == 0) {
+        offsetMin = 0;
+      } else if (desiredAgo <= minutesSinceMidnight) {
+        offsetMin = desiredAgo;
+      } else {
+        final step = (minutesSinceMidnight / (orderedNewestFirst.length + 1))
+            .floor()
+            .clamp(1, minutesSinceMidnight);
+        offsetMin = (step * (i + 1)).clamp(0, minutesSinceMidnight);
+      }
+      final candidate = now.subtract(Duration(minutes: offsetMin));
+      timestamps[orderedNewestFirst[i].id] = candidate.isBefore(todayLocal)
+          ? todayLocal
+          : DateTime(
+              todayLocal.year,
+              todayLocal.month,
+              todayLocal.day,
+              candidate.hour,
+              candidate.minute,
+            );
+    }
+
+    return parsed
+        .map(
+          (log) => WaterLog(
+            id: log.id,
+            userId: log.userId,
+            amountMl: log.amountMl,
+            recordedAt: timestamps[log.id] ?? now,
+          ),
+        )
+        .toList();
   }
 
   Future<void> _delayAndCheckError() async {

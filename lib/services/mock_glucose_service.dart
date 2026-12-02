@@ -24,7 +24,7 @@ class MockGlucoseService implements GlucoseService {
   })  : _clock = clock,
         _store = initialReadings != null
             ? List<GlucoseLog>.of(initialReadings)
-            : dummyGlucoseJson.map(GlucoseLog.fromJson).toList() {
+            : _seedRelativeReadings((clock ?? DateTime.now)().toLocal()) {
     _nextId = _store.isEmpty
         ? 1
         : _store.map((r) => r.id).reduce((a, b) => a > b ? a : b) + 1;
@@ -58,6 +58,96 @@ class MockGlucoseService implements GlucoseService {
     'Sat',
     'Sun',
   ];
+
+  /// Parses [dummyGlucoseJson] via [GlucoseLog.fromJson] and shifts each
+  /// entry's date relative to [now]'s local calendar day so the 7-day window
+  /// always stays current on any date.
+  ///
+  /// Today's readings (`dayDelta == 0`) are placed in the recent past relative
+  /// to [now] (clamped inside today's calendar day) so today's readings never
+  /// show a future timestamp while preserving newest-first order (`112 Fasting`
+  /// remains the latest reading).
+  static List<GlucoseLog> _seedRelativeReadings(DateTime now) {
+    final parsed = dummyGlucoseJson.map(GlucoseLog.fromJson).toList();
+    if (parsed.isEmpty) return parsed;
+
+    final anchorUtc = parsed
+        .map((r) => r.recordedAt.toUtc())
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final anchorDay =
+        DateTime.utc(anchorUtc.year, anchorUtc.month, anchorUtc.day);
+    final todayLocal = DateTime(now.year, now.month, now.day);
+
+    final todayOriginals = parsed.where((r) {
+      final utc = r.recordedAt.toUtc();
+      final day = DateTime.utc(utc.year, utc.month, utc.day);
+      return anchorDay.difference(day).inDays == 0;
+    }).toList()
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+
+    final minutesSinceMidnight = now.hour * 60 + now.minute;
+    final todayTimestamps = <int, DateTime>{};
+    for (var i = 0; i < todayOriginals.length; i++) {
+      final desiredAgo = 45 + i * 90; // ~45m, ~2h15m, ~3h45m, ~5h15m ago
+      final int offsetMin;
+      if (minutesSinceMidnight == 0) {
+        offsetMin = 0;
+      } else if (desiredAgo <= minutesSinceMidnight) {
+        offsetMin = desiredAgo;
+      } else {
+        final step = (minutesSinceMidnight / (todayOriginals.length + 1))
+            .floor()
+            .clamp(1, minutesSinceMidnight);
+        offsetMin = (step * (i + 1)).clamp(0, minutesSinceMidnight);
+      }
+      final candidate = now.subtract(Duration(minutes: offsetMin));
+      todayTimestamps[todayOriginals[i].id] = candidate.isBefore(todayLocal)
+          ? todayLocal
+          : DateTime(
+              todayLocal.year,
+              todayLocal.month,
+              todayLocal.day,
+              candidate.hour,
+              candidate.minute,
+            );
+    }
+
+    return parsed.map((reading) {
+      final utc = reading.recordedAt.toUtc();
+      final day = DateTime.utc(utc.year, utc.month, utc.day);
+      final dayDelta = anchorDay.difference(day).inDays;
+
+      if (dayDelta == 0) {
+        return GlucoseLog(
+          id: reading.id,
+          userId: reading.userId,
+          measurementType: reading.measurementType,
+          glucoseValue: reading.glucoseValue,
+          notes: reading.notes,
+          status: reading.status,
+          recordedAt: todayTimestamps[reading.id] ?? now,
+        );
+      }
+
+      final shiftedDay = todayLocal.subtract(Duration(days: dayDelta));
+      return GlucoseLog(
+        id: reading.id,
+        userId: reading.userId,
+        measurementType: reading.measurementType,
+        glucoseValue: reading.glucoseValue,
+        notes: reading.notes,
+        status: reading.status,
+        recordedAt: DateTime(
+          shiftedDay.year,
+          shiftedDay.month,
+          shiftedDay.day,
+          utc.hour,
+          utc.minute,
+          utc.second,
+        ),
+      );
+    }).toList();
+  }
 
   Future<void> _delayAndCheckError() async {
     if (simulatedDelay > Duration.zero) {

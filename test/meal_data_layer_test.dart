@@ -86,9 +86,10 @@ void main() {
     test(
       'seeded Option A meals return chronological Breakfast -> Lunch -> Snack and compute 910 kcal / 111g carbs / 68g protein / 42g fat',
       () async {
+        final now = DateTime(2027, 5, 10, 17, 0);
         final service = MockMealService(
           simulatedDelay: Duration.zero,
-          clock: () => DateTime(2027, 5, 10, 17, 0),
+          clock: () => now,
         );
 
         final meals = await service.getTodayMeals();
@@ -96,22 +97,28 @@ void main() {
 
         expect(meals[0].mealType, 'Breakfast');
         expect(meals[0].foodName, 'Oatmeal, berries & nuts');
-        expect(meals[0].loggedAt.hour, 8);
-        expect(meals[0].loggedAt.minute, 45);
         expect(meals[0].carbsG, 45);
         expect(meals[0].calories, 320);
 
         expect(meals[1].mealType, 'Lunch');
         expect(meals[1].foodName, 'Grilled chicken salad');
-        expect(meals[1].loggedAt.hour, 13);
         expect(meals[1].carbsG, 38);
         expect(meals[1].calories, 410);
 
         expect(meals[2].mealType, 'Snack');
         expect(meals[2].foodName, 'Greek yogurt & apple');
-        expect(meals[2].loggedAt.hour, 16);
         expect(meals[2].carbsG, 28);
         expect(meals[2].calories, 180);
+
+        for (var i = 0; i < meals.length; i++) {
+          expect(meals[i].loggedAt.isAfter(now), isFalse);
+          if (i > 0) {
+            expect(
+              meals[i].loggedAt.isBefore(meals[i - 1].loggedAt),
+              isFalse,
+            );
+          }
+        }
 
         final summary = await service.getDailySummary();
         expect(summary.totalCalories, 910);
@@ -122,6 +129,42 @@ void main() {
         expect(summary.carbsProgress, closeTo(111 / 180, 0.0001));
         expect(summary.proteinProgress, closeTo(68 / 90, 0.0001));
         expect(summary.fatProgress, closeTo(42 / 60, 0.0001));
+      },
+    );
+
+    test(
+      'seeded today meals always occur at or before now (never future) in Breakfast -> Lunch -> Snack order',
+      () async {
+        for (final now in [
+          DateTime(2027, 5, 10, 8, 30),
+          DateTime(2027, 5, 10, 0, 20),
+          DateTime(2027, 5, 10, 17, 0),
+        ]) {
+          final service = MockMealService(
+            simulatedDelay: Duration.zero,
+            clock: () => now,
+          );
+
+          final meals = await service.getTodayMeals();
+          expect(
+            meals.map((m) => m.mealType).toList(),
+            ['Breakfast', 'Lunch', 'Snack'],
+          );
+          for (final meal in meals) {
+            expect(
+              meal.loggedAt.isAfter(now),
+              isFalse,
+              reason: 'Seeded meal ${meal.mealType} should not be after $now',
+            );
+            expect(meal.loggedAt.year, now.year);
+            expect(meal.loggedAt.month, now.month);
+            expect(meal.loggedAt.day, now.day);
+          }
+
+          final summary = await service.getDailySummary();
+          expect(summary.totalCalories, 910);
+          expect(summary.totalCarbsG, 111);
+        }
       },
     );
 

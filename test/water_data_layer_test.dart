@@ -115,6 +115,40 @@ void main() {
       expect(summary.goalLiters, closeTo(2.0, 0.0001));
     });
 
+    test(
+      'seeded today water logs always occur at or before now (never future) preserving 1200 mL total',
+      () async {
+        for (final now in [
+          DateTime(2026, 12, 2, 8, 30),
+          DateTime(2026, 12, 2, 0, 20),
+          DateTime(2026, 12, 2, 14, 0),
+        ]) {
+          final service = MockWaterService(
+            simulatedDelay: Duration.zero,
+            clock: () => now,
+          );
+
+          final logs = await service.getTodayLogs();
+          expect(logs, hasLength(4));
+          expect(logs.map((l) => l.amountMl).toList(), [250, 500, 250, 200]);
+          for (final log in logs) {
+            expect(
+              log.recordedAt.isAfter(now),
+              isFalse,
+              reason: 'Seeded water log ${log.id} should not be after $now',
+            );
+            expect(log.recordedAt.year, now.year);
+            expect(log.recordedAt.month, now.month);
+            expect(log.recordedAt.day, now.day);
+          }
+
+          final summary = await service.getDailySummary();
+          expect(summary.totalMl, 1200);
+          expect(summary.percentOfGoal, closeTo(60.0, 0.0001));
+        }
+      },
+    );
+
     test('scopes getTodayLogs and getDailySummary strictly to today', () async {
       final now = DateTime(2026, 11, 30, 14, 0);
       final yesterday = DateTime(2026, 11, 29, 18, 0);

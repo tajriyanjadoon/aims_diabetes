@@ -59,6 +59,11 @@ class MockMealService implements MealService {
   /// Parses [dummyMealsJson] via [MealLog.fromJson] and shifts each entry's
   /// calendar date relative to [now]'s local day so seeded meals always fall
   /// on "Today".
+  ///
+  /// Today's meals (`dayDelta == 0`) are placed in the recent past relative
+  /// to [now] (clamped inside today's calendar day) so today's meals never
+  /// show a future timestamp while preserving chronological meal order
+  /// (`Breakfast -> Lunch -> Snack`).
   static List<MealLog> _seedRelativeMeals(DateTime now) {
     final parsed = dummyMealsJson.map(MealLog.fromJson).toList();
     if (parsed.isEmpty) return parsed;
@@ -70,10 +75,51 @@ class MockMealService implements MealService {
         DateTime.utc(anchorUtc.year, anchorUtc.month, anchorUtc.day);
     final todayLocal = DateTime(now.year, now.month, now.day);
 
+    // Order today's seeded meals newest-first (Snack -> Lunch -> Breakfast)
+    // so increasing past offsets preserve chronological Breakfast -> Lunch -> Snack.
+    final todayOriginals = parsed.where((m) {
+      final utc = m.loggedAt.toUtc();
+      final day = DateTime.utc(utc.year, utc.month, utc.day);
+      return anchorDay.difference(day).inDays == 0;
+    }).toList()
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+
+    final minutesSinceMidnight = now.hour * 60 + now.minute;
+    final todayTimestamps = <int, DateTime>{};
+    for (var i = 0; i < todayOriginals.length; i++) {
+      final desiredAgo = 60 + i * 120; // ~1h, ~3h, ~5h ago
+      final int offsetMin;
+      if (minutesSinceMidnight == 0) {
+        offsetMin = 0;
+      } else if (desiredAgo <= minutesSinceMidnight) {
+        offsetMin = desiredAgo;
+      } else {
+        final step = (minutesSinceMidnight / (todayOriginals.length + 1))
+            .floor()
+            .clamp(1, minutesSinceMidnight);
+        offsetMin = (step * (i + 1)).clamp(0, minutesSinceMidnight);
+      }
+      final candidate = now.subtract(Duration(minutes: offsetMin));
+      todayTimestamps[todayOriginals[i].id] = candidate.isBefore(todayLocal)
+          ? todayLocal
+          : DateTime(
+              todayLocal.year,
+              todayLocal.month,
+              todayLocal.day,
+              candidate.hour,
+              candidate.minute,
+            );
+    }
+
     return parsed.map((meal) {
       final utc = meal.loggedAt.toUtc();
       final mealDay = DateTime.utc(utc.year, utc.month, utc.day);
       final dayDelta = anchorDay.difference(mealDay).inDays;
+
+      if (dayDelta == 0) {
+        return meal.copyWith(loggedAt: todayTimestamps[meal.id] ?? now);
+      }
+
       final shiftedDay = todayLocal.subtract(Duration(days: dayDelta));
       return meal.copyWith(
         loggedAt: DateTime(
