@@ -8,13 +8,13 @@ import '../../widgets/common/state_views.dart';
 import '../../widgets/common/status_pill.dart';
 import '../../widgets/meals/meal_log_card.dart';
 import '../../widgets/meals/meal_nutrition_card.dart';
+import 'add_meal_screen.dart';
 
 /// Meal Tracking screen (Figma `07 · Meal Tracking`, node `51:248`).
 ///
 /// Displays today's computed nutrition summary (`MealNutritionCard`), today's
 /// logged meals (`MealLogCard` list), loading/error/empty states,
-/// pull-to-refresh, and sticky "+ Add meal" bar (`AddMealScreen` is wired in
-/// Task 4).
+/// pull-to-refresh, and "+ Add meal" navigation to [AddMealScreen].
 class MealScreen extends StatefulWidget {
   const MealScreen({super.key});
 
@@ -32,15 +32,16 @@ class _MealScreenState extends State<MealScreen> {
     });
   }
 
-  void _showComingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('$feature — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  Future<void> _openAddMeal(BuildContext context) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => const AddMealScreen(),
+      ),
+    );
+    if (!context.mounted) return;
+    if (saved == true) {
+      await context.read<MealProvider>().loadToday(refresh: true);
+    }
   }
 
   @override
@@ -74,7 +75,7 @@ class _MealScreenState extends State<MealScreen> {
             ),
             if (showPopulated)
               _StickyAddMealBar(
-                onAddPressed: () => _showComingSoon(context, 'Add meal'),
+                onAddPressed: () => _openAddMeal(context),
               ),
           ],
         ),
@@ -116,7 +117,7 @@ class _MealScreenState extends State<MealScreen> {
         message:
             'Start logging your daily meals to track calories and carbohydrates.',
         buttonLabel: '+ Add meal',
-        onPressed: () => _showComingSoon(context, 'Add meal'),
+        onPressed: () => _openAddMeal(context),
       );
     }
 

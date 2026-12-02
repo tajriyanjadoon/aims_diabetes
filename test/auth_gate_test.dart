@@ -190,10 +190,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Quick Add'), findsOneWidget);
       expect(find.text('Log Blood Glucose'), findsOneWidget);
-
-      await tester.tap(find.text('Log Meal'));
-      await tester.pumpAndSettle();
-      expect(find.text('Log Meal — Coming soon'), findsOneWidget);
+      expect(find.text('Log Meal'), findsOneWidget);
+      expect(find.text('Log Water'), findsOneWidget);
+      expect(find.text('Log Exercise'), findsOneWidget);
     });
 
     testWidgets('Logging in from LoginScreen automatically routes to MainShell', (tester) async {

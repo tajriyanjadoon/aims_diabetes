@@ -12,6 +12,7 @@ import '../../providers/water_provider.dart';
 import '../../widgets/common/primary_button.dart';
 import '../exercise/log_workout_screen.dart';
 import '../glucose/add_glucose_reading_screen.dart';
+import '../meals/add_meal_screen.dart';
 import '../water/add_water_screen.dart';
 import 'home_screen.dart';
 
@@ -154,6 +155,16 @@ class _MainShellState extends State<MainShell> {
       Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => const LogWorkoutScreen(),
+        ),
+      );
+      return;
+    }
+    if (label == 'Log Meal') {
+      // Pops with the "Meal added" SnackBar on save. Home Reminders watches
+      // MealProvider directly and clears the Lunch reminder once logged.
+      Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => const AddMealScreen(),
         ),
       );
       return;

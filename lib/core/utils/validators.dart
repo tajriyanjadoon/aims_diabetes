@@ -21,6 +21,11 @@ abstract final class AppValidators {
   static const int maxWorkoutCalories = 5000;
   static const int maxMedicationNameLength = 80;
   static const int maxMedicationDosageLength = 40;
+  static const int maxFoodNameLength = 100;
+  static const int minMealCarbsG = 0;
+  static const int maxMealCarbsG = 500;
+  static const int minMealCalories = 1;
+  static const int maxMealCalories = 5000;
 
   /// Full password requirements, shown below password-creation fields.
   static const String passwordRequirementsText =
@@ -170,6 +175,44 @@ abstract final class AppValidators {
     if (trimmed.isEmpty) return 'Enter a dose';
     if (trimmed.length > maxMedicationDosageLength) {
       return 'Dose must be at most $maxMedicationDosageLength characters';
+    }
+    return null;
+  }
+
+  /// Validates a meal / food name (required, non-empty, reasonable length;
+  /// format only, no nutrition advice).
+  static String? foodName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter a food name';
+    if (trimmed.length < 2) return 'Food name must be at least 2 characters';
+    if (trimmed.length > maxFoodNameLength) {
+      return 'Food name must be at most $maxFoodNameLength characters';
+    }
+    return null;
+  }
+
+  /// Validates meal carbohydrates in grams (required whole number, `0–500 g`
+  /// format/range only).
+  static String? mealCarbsG(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter carbs';
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid whole number';
+    if (parsed < minMealCarbsG || parsed > maxMealCarbsG) {
+      return 'Carbs must be between $minMealCarbsG and $maxMealCarbsG g';
+    }
+    return null;
+  }
+
+  /// Validates meal calories in kcal (required whole number, `1–5000 kcal`
+  /// format/range only).
+  static String? mealCalories(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Enter calories';
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid whole number';
+    if (parsed < minMealCalories || parsed > maxMealCalories) {
+      return 'Calories must be between $minMealCalories and $maxMealCalories kcal';
     }
     return null;
   }

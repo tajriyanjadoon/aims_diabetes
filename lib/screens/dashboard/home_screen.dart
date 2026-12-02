@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
+import '../../providers/meal_provider.dart';
 import '../../providers/medication_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../widgets/common/state_views.dart';
@@ -21,6 +22,7 @@ import '../../widgets/dashboard/summary_section.dart';
 import '../../widgets/medication/medication_dose_tile.dart';
 import '../glucose/glucose_screen.dart';
 import '../meals/meal_screen.dart';
+import '../medication/medication_screen.dart';
 
 /// Home Dashboard screen (Phase 3 complete).
 ///
@@ -70,6 +72,13 @@ class _HomeScreenState extends State<HomeScreen> {
       } on ProviderNotFoundException catch (_) {
         // Allows isolated AuthGate widget tests to run without MedicationProvider.
       }
+      // Single source of truth for meals: load MealProvider alongside
+      // DashboardProvider (relies on duplicate-request guard).
+      try {
+        context.read<MealProvider>().loadToday();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without MealProvider.
+      }
     });
   }
 
@@ -103,53 +112,98 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       // Allows isolated widget tests to run without MedicationProvider.
     }
+    Future<void>? mealFuture;
+    try {
+      mealFuture = context.read<MealProvider>().loadToday(refresh: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without MealProvider.
+    }
     await Future.wait([
       dashboardFuture,
       ?glucoseFuture,
       ?waterFuture,
       ?exerciseFuture,
       ?medicationFuture,
+      ?mealFuture,
     ]);
   }
 
-  /// Merges live pending medication doses (with reminders enabled) from
-  /// [MedicationProvider] with non-medication reminders (water, meal) from
+  /// Merges live pending medication doses (from [MedicationProvider]) and a
+  /// live `"Log your lunch"` reminder (shown only when [MealProvider] has no
+  /// `'Lunch'` logged today) with the remaining reminders from
   /// [DashboardProvider]. Keeps [RemindersCard] purely presentational.
   List<DashboardReminder> _buildMergedReminders(
     List<DashboardReminder> dashboardReminders,
     MedicationProvider? medicationProvider,
+    MealProvider? mealProvider,
   ) {
-    if (medicationProvider == null) return dashboardReminders;
+    final result = <DashboardReminder>[];
 
-    final liveMedicationReminders = medicationProvider.pendingDoses
-        .where((dose) => dose.remindersEnabled)
-        .map(
-          (dose) => DashboardReminder(
-            id: 'med_dose_${dose.id}',
-            title: '${dose.medicationName} ${dose.dosage}'.trim(),
-            subtitle: (dose.notes != null && dose.notes!.trim().isNotEmpty)
-                ? dose.notes!.trim()
-                : 'Scheduled dose',
-            timeLabel: MedicationDoseTile.formatScheduledTime(dose.scheduledAt),
-            category: 'medication',
+    // 1) Medication reminders (live when MedicationProvider is present).
+    if (medicationProvider != null) {
+      result.addAll(
+        medicationProvider.pendingDoses
+            .where((dose) => dose.remindersEnabled)
+            .map(
+              (dose) => DashboardReminder(
+                id: 'med_dose_${dose.id}',
+                title: '${dose.medicationName} ${dose.dosage}'.trim(),
+                subtitle: (dose.notes != null && dose.notes!.trim().isNotEmpty)
+                    ? dose.notes!.trim()
+                    : 'Scheduled dose',
+                timeLabel:
+                    MedicationDoseTile.formatScheduledTime(dose.scheduledAt),
+                category: 'medication',
+                isCompleted: false,
+              ),
+            ),
+      );
+    } else {
+      result.addAll(
+        dashboardReminders.where((r) {
+          final cat = r.category.trim().toLowerCase();
+          return cat == 'medication' || cat == 'med' || cat == 'pill';
+        }),
+      );
+    }
+
+    // 2) Remaining non-medication, non-meal reminders (e.g. water).
+    result.addAll(
+      dashboardReminders.where((r) {
+        final cat = r.category.trim().toLowerCase();
+        return cat != 'medication' &&
+            cat != 'med' &&
+            cat != 'pill' &&
+            cat != 'meal' &&
+            cat != 'food';
+      }),
+    );
+
+    // 3) Meal reminder: live when MealProvider is present (shown only while
+    //    no Lunch is logged today); falls back to DashboardProvider otherwise.
+    if (mealProvider != null) {
+      if (!mealProvider.hasMealType('Lunch')) {
+        result.add(
+          const DashboardReminder(
+            id: 'meal_lunch',
+            title: 'Log your lunch',
+            subtitle: 'Meal tracking',
+            timeLabel: '2:00 PM',
+            category: 'meal',
             isCompleted: false,
           ),
-        )
-        .toList(growable: false);
+        );
+      }
+    } else {
+      result.addAll(
+        dashboardReminders.where((r) {
+          final cat = r.category.trim().toLowerCase();
+          return cat == 'meal' || cat == 'food';
+        }),
+      );
+    }
 
-    final nonMedicationReminders = dashboardReminders
-        .where(
-          (r) =>
-              r.category.trim().toLowerCase() != 'medication' &&
-              r.category.trim().toLowerCase() != 'med' &&
-              r.category.trim().toLowerCase() != 'pill',
-        )
-        .toList(growable: false);
-
-    return <DashboardReminder>[
-      ...liveMedicationReminders,
-      ...nonMedicationReminders,
-    ];
+    return result;
   }
 
   String _greetingForHour(int hour) {
@@ -219,6 +273,14 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       medicationProvider = null;
     }
+    // Meals is watched so the "Log your lunch" reminder auto-clears once
+    // a Lunch meal is logged today.
+    MealProvider? mealProvider;
+    try {
+      mealProvider = context.watch<MealProvider>();
+    } on ProviderNotFoundException catch (_) {
+      mealProvider = null;
+    }
     final colors = context.appColors;
 
     if (dashboard.data == null && dashboard.isLoading) {
@@ -262,7 +324,11 @@ class _HomeScreenState extends State<HomeScreen> {
         medicationProvider.isLoading &&
         !medicationProvider.hasLoaded;
     final mergedReminders = data != null
-        ? _buildMergedReminders(data.reminders, medicationProvider)
+        ? _buildMergedReminders(
+            data.reminders,
+            medicationProvider,
+            mealProvider,
+          )
         : const <DashboardReminder>[];
 
     return RefreshIndicator(
@@ -342,14 +408,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: RemindersCard(
                   reminders: mergedReminders,
-                  // Initial entry (Meals Task 3): routes meal reminders to
-                  // MealScreen. Task 5 extends this (medication -> MedicationScreen
-                  // + live "Log your lunch" reminder merge).
                   onReminderTap: (reminder) {
-                    if (reminder.category.trim().toLowerCase() == 'meal') {
+                    final cat = reminder.category.trim().toLowerCase();
+                    if (cat == 'meal' || cat == 'food') {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const MealScreen(),
+                        ),
+                      );
+                    } else if (cat == 'medication' ||
+                        cat == 'med' ||
+                        cat == 'pill') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const MedicationScreen(),
                         ),
                       );
                     }
