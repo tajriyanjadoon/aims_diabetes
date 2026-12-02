@@ -60,6 +60,10 @@ class MockExerciseService implements ExerciseService {
   /// Parses [dummyExerciseJson] via [ExerciseLog.fromJson] and shifts each
   /// entry's date relative to [now]'s local calendar day so "Today" and the
   /// 7-day weekly window always reflect the seeded dataset on any date.
+  ///
+  /// Today's entries (`dayDelta == 0`) are placed in the recent past relative
+  /// to [now] (clamped inside today's calendar day) so Today's activity never
+  /// shows a future timestamp.
   static List<ExerciseLog> _seedRelativeLogs(DateTime now) {
     final parsed = dummyExerciseJson.map(ExerciseLog.fromJson).toList();
     if (parsed.isEmpty) return parsed;
@@ -71,10 +75,59 @@ class MockExerciseService implements ExerciseService {
         DateTime.utc(anchorUtc.year, anchorUtc.month, anchorUtc.day);
     final todayLocal = DateTime(now.year, now.month, now.day);
 
+    // Order today's seeded entries newest-first so we can assign increasing
+    // past offsets while preserving their relative order (e.g. Yoga newer than Walk).
+    final todayOriginals = parsed.where((log) {
+      final utc = log.performedAt.toUtc();
+      final logDay = DateTime.utc(utc.year, utc.month, utc.day);
+      return anchorDay.difference(logDay).inDays == 0;
+    }).toList()
+      ..sort((a, b) => b.performedAt.compareTo(a.performedAt));
+
+    final minutesSinceMidnight = now.hour * 60 + now.minute;
+    final todayTimestamps = <int, DateTime>{};
+    for (var i = 0; i < todayOriginals.length; i++) {
+      final desiredAgo = 75 + i * 120; // ~1h15m ago, ~3h15m ago, ...
+      final int offsetMin;
+      if (minutesSinceMidnight == 0) {
+        offsetMin = 0;
+      } else if (desiredAgo <= minutesSinceMidnight) {
+        offsetMin = desiredAgo;
+      } else {
+        final step = (minutesSinceMidnight / (todayOriginals.length + 1))
+            .floor()
+            .clamp(1, minutesSinceMidnight);
+        offsetMin = (step * (i + 1)).clamp(0, minutesSinceMidnight);
+      }
+      final candidate = now.subtract(Duration(minutes: offsetMin));
+      todayTimestamps[todayOriginals[i].id] = candidate.isBefore(todayLocal)
+          ? todayLocal
+          : DateTime(
+              todayLocal.year,
+              todayLocal.month,
+              todayLocal.day,
+              candidate.hour,
+              candidate.minute,
+            );
+    }
+
     return parsed.map((log) {
       final utc = log.performedAt.toUtc();
       final logDay = DateTime.utc(utc.year, utc.month, utc.day);
       final dayDelta = anchorDay.difference(logDay).inDays;
+
+      if (dayDelta == 0) {
+        return ExerciseLog(
+          id: log.id,
+          userId: log.userId,
+          activity: log.activity,
+          durationMin: log.durationMin,
+          calories: log.calories,
+          intensity: log.intensity,
+          performedAt: todayTimestamps[log.id] ?? now,
+        );
+      }
+
       final shiftedDay = todayLocal.subtract(Duration(days: dayDelta));
       return ExerciseLog(
         id: log.id,

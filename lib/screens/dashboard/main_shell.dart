@@ -13,6 +13,7 @@ import '../../widgets/common/primary_button.dart';
 import '../exercise/log_workout_screen.dart';
 import '../glucose/add_glucose_reading_screen.dart';
 import '../meals/add_meal_screen.dart';
+import '../medication/medication_screen.dart';
 import '../water/add_water_screen.dart';
 import 'home_screen.dart';
 
@@ -50,6 +51,7 @@ class _MainShellState extends State<MainShell> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: colors.bgSurface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.xl),
@@ -119,6 +121,14 @@ class _MainShellState extends State<MainShell> {
                   label: 'Log Exercise',
                   onTap: () => _handleQuickAddTap(sheetContext, 'Log Exercise'),
                 ),
+                _QuickAddTile(
+                  icon: Icons.medication_outlined,
+                  iconBg: colors.bgPrimarySubtle,
+                  iconColor: colors.textBrand,
+                  label: 'Log Medication',
+                  onTap: () =>
+                      _handleQuickAddTap(sheetContext, 'Log Medication'),
+                ),
               ],
             ),
           ),
@@ -165,6 +175,14 @@ class _MainShellState extends State<MainShell> {
       Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => const AddMealScreen(),
+        ),
+      );
+      return;
+    }
+    if (label == 'Log Medication') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const MedicationScreen(),
         ),
       );
       return;

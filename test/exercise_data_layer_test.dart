@@ -180,6 +180,37 @@ void main() {
       expect(summary.weeklySeries.last.isToday, isTrue);
     });
 
+    test(
+        'seeded today workouts always occur at or before now (never future) even early in the day',
+        () async {
+      for (final now in [
+        DateTime(2026, 12, 1, 8, 30),
+        DateTime(2026, 12, 1, 0, 20),
+        DateTime(2026, 12, 1, 14, 15),
+      ]) {
+        final service = MockExerciseService(
+          simulatedDelay: Duration.zero,
+          clock: () => now,
+        );
+
+        final todayLogs = await service.getTodayLogs();
+        expect(todayLogs, hasLength(2));
+        for (final log in todayLogs) {
+          expect(
+            log.performedAt.isAfter(now),
+            isFalse,
+            reason: 'Seeded workout ${log.activity} should not be after $now',
+          );
+          expect(log.performedAt.year, now.year);
+          expect(log.performedAt.month, now.month);
+          expect(log.performedAt.day, now.day);
+        }
+
+        final summary = await service.getSummary();
+        expect(summary.todayMinutes, 42);
+      }
+    });
+
     test('addWorkout defaults performedAt to now and updates summary + goalMet',
         () async {
       final now = DateTime(2026, 12, 1, 20, 0);

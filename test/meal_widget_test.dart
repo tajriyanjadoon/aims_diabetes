@@ -236,10 +236,11 @@ void main() {
         await tester.pumpWidget(buildShellApp(mealProvider));
         await tester.pumpAndSettle();
 
-        // Scroll down so RemindersCard sits clearly above the bottom bar/FAB.
+        // Scroll down so RemindersCard sits clearly above the bottom bar/FAB
+        // (accounting for the 2x2 SummarySection height).
         await tester.drag(
           find.byType(SingleChildScrollView).first,
-          const Offset(0, -320),
+          const Offset(0, -460),
         );
         await tester.pumpAndSettle();
 
@@ -290,6 +291,32 @@ void main() {
 
         expect(find.byType(MainShell), findsOneWidget);
         expect(find.text('Log your lunch'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Home "Meals" summary tile reflects MealProvider calories and opens MealScreen on tap',
+      (tester) async {
+        final mealProvider = MealProvider(
+          MockMealService(simulatedDelay: Duration.zero),
+        );
+
+        await tester.pumpWidget(buildShellApp(mealProvider));
+        await tester.pumpAndSettle();
+
+        // Scroll slightly so row 2 of the 2x2 summary grid is clear of the FAB.
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -180),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('dashboard_meal_tile')), findsOneWidget);
+        expect(find.text('910'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('dashboard_meal_tile')));
+        await tester.pumpAndSettle();
+        expect(find.byType(MealScreen), findsOneWidget);
       },
     );
   });

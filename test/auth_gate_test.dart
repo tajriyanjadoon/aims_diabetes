@@ -193,6 +193,7 @@ void main() {
       expect(find.text('Log Meal'), findsOneWidget);
       expect(find.text('Log Water'), findsOneWidget);
       expect(find.text('Log Exercise'), findsOneWidget);
+      expect(find.text('Log Medication'), findsOneWidget);
     });
 
     testWidgets('Logging in from LoginScreen automatically routes to MainShell', (tester) async {

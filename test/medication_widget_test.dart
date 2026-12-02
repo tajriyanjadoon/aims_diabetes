@@ -262,6 +262,14 @@ void main() {
         expect(find.text('Drink a glass of water'), findsOneWidget);
         expect(find.text('Log your lunch'), findsOneWidget);
 
+        // Scroll slightly so row 2 of the 2x2 summary grid sits clear of the
+        // bottom bar / FAB in the default 800x600 test viewport.
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -180),
+        );
+        await tester.pumpAndSettle();
+
         // Tap Home Medication tile -> opens MedicationScreen
         await tester.tap(find.byKey(const Key('dashboard_medication_tile')));
         await tester.pumpAndSettle();
@@ -283,6 +291,28 @@ void main() {
         expect(find.text('Metformin 500 mg'), findsNothing);
         expect(find.text('Drink a glass of water'), findsOneWidget);
         expect(find.text('Log your lunch'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'FAB Quick Add "Log Medication" opens MedicationScreen',
+      (tester) async {
+        final medicationProvider = MedicationProvider(
+          MockMedicationService(simulatedDelay: Duration.zero),
+        );
+
+        await tester.pumpWidget(buildShellApp(medicationProvider));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('main_shell_fab')));
+        await tester.pumpAndSettle();
+        expect(find.text('Log Medication'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Log Medication'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Log Medication'));
+        await tester.pumpAndSettle();
+        expect(find.byType(MedicationScreen), findsOneWidget);
       },
     );
   });

@@ -2,20 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../models/exercise_model.dart';
+import '../../models/meal_model.dart';
 import '../../models/medication_model.dart';
 import '../../models/water_model.dart';
 import '../../screens/exercise/exercise_screen.dart';
+import '../../screens/meals/meal_screen.dart';
 import '../../screens/medication/medication_screen.dart';
 import '../../screens/water/water_screen.dart';
 
-/// "Today's summary" dashboard section matching Figma node `9:28`.
-///
-/// Renders 3 equal [SummaryStatTile] cards — all backed by their respective
-/// feature providers as single sources of truth (`DashboardData.water`,
-/// `DashboardData.exercise`, and `DashboardData.medication` are left unused):
+/// "Today's summary" dashboard section matching Figma node `9:28`, expanded
+/// to a 2×2 grid of 4 provider-backed [SummaryStatTile] cards:
 /// - Water: `WaterProvider` ([WaterDailySummary])
 /// - Exercise: `ExerciseProvider` ([ExerciseSummary])
 /// - Medication: `MedicationProvider` ([MedicationSummary])
+/// - Meals: `MealProvider` ([MealDailySummary])
 class SummarySection extends StatelessWidget {
   const SummarySection({
     super.key,
@@ -25,6 +25,8 @@ class SummarySection extends StatelessWidget {
     this.isExerciseLoading = false,
     required this.medication,
     this.isMedicationLoading = false,
+    this.meal = const MealDailySummary.empty(),
+    this.isMealLoading = false,
   });
 
   final WaterDailySummary water;
@@ -33,6 +35,8 @@ class SummarySection extends StatelessWidget {
   final bool isExerciseLoading;
   final MedicationSummary medication;
   final bool isMedicationLoading;
+  final MealDailySummary meal;
+  final bool isMealLoading;
 
   String _formatLiters(double value) {
     if (value == value.roundToDouble()) {
@@ -104,7 +108,11 @@ class SummarySection extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
             Expanded(
               // Opens the full Medications screen.
               child: GestureDetector(
@@ -127,6 +135,30 @@ class SummarySection extends StatelessWidget {
                   progress:
                       isMedicationLoading ? 0.0 : medication.todayProgress,
                   isLoading: isMedicationLoading,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              // Opens the full Meal Tracking screen.
+              child: GestureDetector(
+                key: const Key('dashboard_meal_tile'),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MealScreen(),
+                    ),
+                  );
+                },
+                child: SummaryStatTile(
+                  icon: Icons.restaurant_outlined,
+                  iconColor: colors.warningFill,
+                  progressColor: colors.warningFill,
+                  value: isMealLoading ? '--' : '${meal.totalCalories}',
+                  unit: 'kcal',
+                  label: 'Meals',
+                  progress: isMealLoading ? 0.0 : meal.carbsProgress,
+                  isLoading: isMealLoading,
                 ),
               ),
             ),

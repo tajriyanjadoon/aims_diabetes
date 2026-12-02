@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/dashboard_model.dart';
 import '../../models/exercise_model.dart';
+import '../../models/meal_model.dart';
 import '../../models/medication_model.dart';
 import '../../models/water_model.dart';
 import '../../providers/auth_provider.dart';
@@ -323,6 +324,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final isMedicationLoading = medicationProvider != null &&
         medicationProvider.isLoading &&
         !medicationProvider.hasLoaded;
+    final mealSummary =
+        mealProvider?.summary ?? const MealDailySummary.empty();
+    final isMealLoading = mealProvider != null &&
+        mealProvider.isLoading &&
+        !mealProvider.hasLoaded;
     final mergedReminders = data != null
         ? _buildMergedReminders(
             data.reminders,
@@ -401,6 +407,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   isExerciseLoading: isExerciseLoading,
                   medication: medicationSummary,
                   isMedicationLoading: isMedicationLoading,
+                  meal: mealSummary,
+                  isMealLoading: isMealLoading,
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
