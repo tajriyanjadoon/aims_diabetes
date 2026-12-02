@@ -12,9 +12,11 @@ class RemindersCard extends StatelessWidget {
   const RemindersCard({
     super.key,
     required this.reminders,
+    this.onReminderTap,
   });
 
   final List<DashboardReminder> reminders;
+  final ValueChanged<DashboardReminder>? onReminderTap;
 
   void _onSeeAllTap(BuildContext context) {
     ScaffoldMessenger.of(context)
@@ -147,6 +149,9 @@ class RemindersCard extends StatelessWidget {
                         title: reminders[i].title,
                         subtitle: reminders[i].subtitle,
                         timeLabel: reminders[i].timeLabel,
+                        onTap: onReminderTap == null
+                            ? null
+                            : () => onReminderTap!(reminders[i]),
                       ),
                     ],
                   ],
@@ -164,6 +169,7 @@ class _ReminderRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.timeLabel,
+    this.onTap,
   });
 
   final IconData icon;
@@ -171,12 +177,13 @@ class _ReminderRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final String timeLabel;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
         children: [
@@ -216,6 +223,14 @@ class _ReminderRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    if (onTap == null) return row;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: row,
     );
   }
 }

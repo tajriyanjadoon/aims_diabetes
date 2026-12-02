@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
+import '../../providers/meal_provider.dart';
 import '../../providers/medication_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../widgets/common/primary_button.dart';
@@ -434,6 +435,11 @@ class _ProfilePlaceholderTab extends StatelessWidget {
       context.read<MedicationProvider>().clear();
     } on ProviderNotFoundException catch (_) {
       // Allows isolated AuthGate widget tests to run without MedicationProvider.
+    }
+    try {
+      context.read<MealProvider>().clear();
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated AuthGate widget tests to run without MealProvider.
     }
     context.read<AuthProvider>().logout();
   }

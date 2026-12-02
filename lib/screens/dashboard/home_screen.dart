@@ -20,6 +20,7 @@ import '../../widgets/dashboard/risk_card.dart';
 import '../../widgets/dashboard/summary_section.dart';
 import '../../widgets/medication/medication_dose_tile.dart';
 import '../glucose/glucose_screen.dart';
+import '../meals/meal_screen.dart';
 
 /// Home Dashboard screen (Phase 3 complete).
 ///
@@ -339,7 +340,21 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: AppSpacing.lg),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: RemindersCard(reminders: mergedReminders),
+                child: RemindersCard(
+                  reminders: mergedReminders,
+                  // Initial entry (Meals Task 3): routes meal reminders to
+                  // MealScreen. Task 5 extends this (medication -> MedicationScreen
+                  // + live "Log your lunch" reminder merge).
+                  onReminderTap: (reminder) {
+                    if (reminder.category.trim().toLowerCase() == 'meal') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const MealScreen(),
+                        ),
+                      );
+                    }
+                  },
+                ),
               ),
               if (data.risk != null) ...[
                 const SizedBox(height: AppSpacing.lg),
