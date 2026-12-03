@@ -55,6 +55,28 @@ class FakeAuthService implements AuthService {
     required String currentPassword,
     required String newPassword,
   }) async {}
+
+  @override
+  Future<UserModel> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    return UserModel(
+      id: 1,
+      name: name ?? 'Sara Ahmed',
+      email: email ?? 'sara@example.com',
+      age: age,
+      gender: gender,
+      heightCm: heightCm,
+      weightKg: weightKg,
+      diabetesType: diabetesType,
+    );
+  }
 }
 
 void main() {

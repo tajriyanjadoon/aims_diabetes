@@ -53,6 +53,28 @@ class StubAuthService implements AuthService {
 
   @override
   Future<void> changePassword({required String currentPassword, required String newPassword}) async {}
+
+  @override
+  Future<UserModel> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    return UserModel(
+      id: 1,
+      name: name ?? 'Test Patient',
+      email: email ?? 'patient@example.com',
+      age: age,
+      gender: gender,
+      heightCm: heightCm,
+      weightKg: weightKg,
+      diabetesType: diabetesType,
+    );
+  }
 }
 
 Widget _wrapGate(
@@ -179,7 +201,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nav_tab_track')));
       await tester.pumpAndSettle();
-      expect(find.text('Track — coming soon'), findsOneWidget);
+      expect(find.text('Health Tracking'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_tab_home')));
       await tester.pumpAndSettle();

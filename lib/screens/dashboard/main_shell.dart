@@ -1,19 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../providers/auth_provider.dart';
-import '../../providers/dashboard_provider.dart';
-import '../../providers/exercise_provider.dart';
-import '../../providers/glucose_provider.dart';
-import '../../providers/meal_provider.dart';
-import '../../providers/medication_provider.dart';
-import '../../providers/water_provider.dart';
-import '../../widgets/common/primary_button.dart';
 import '../exercise/log_workout_screen.dart';
 import '../glucose/add_glucose_reading_screen.dart';
 import '../meals/add_meal_screen.dart';
 import '../medication/medication_screen.dart';
+import '../profile/profile_screen.dart';
+import '../track/track_screen.dart';
 import '../water/add_water_screen.dart';
 import 'home_screen.dart';
 
@@ -36,8 +29,8 @@ class _MainShellState extends State<MainShell> {
   static const List<Widget> _tabs = <Widget>[
     HomeScreen(),
     _ChatPlaceholderTab(),
-    _TrackPlaceholderTab(),
-    _ProfilePlaceholderTab(),
+    TrackScreen(),
+    ProfileScreen(),
   ];
 
   void _onTabSelected(int index) {
@@ -381,18 +374,6 @@ class _ChatPlaceholderTab extends StatelessWidget {
   }
 }
 
-class _TrackPlaceholderTab extends StatelessWidget {
-  const _TrackPlaceholderTab();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _SimplePlaceholderTab(
-      icon: Icons.monitor_heart_outlined,
-      title: 'Track — coming soon',
-    );
-  }
-}
-
 class _SimplePlaceholderTab extends StatelessWidget {
   const _SimplePlaceholderTab({
     required this.icon,
@@ -427,108 +408,6 @@ class _SimplePlaceholderTab extends StatelessWidget {
                 title,
                 style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
                 textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfilePlaceholderTab extends StatelessWidget {
-  const _ProfilePlaceholderTab();
-
-  void _handleLogout(BuildContext context) {
-    try {
-      context.read<DashboardProvider>().clear();
-    } on ProviderNotFoundException catch (_) {
-      // Allows isolated AuthGate widget tests to run without DashboardProvider.
-    }
-    try {
-      context.read<GlucoseProvider>().clear();
-    } on ProviderNotFoundException catch (_) {
-      // Allows isolated AuthGate widget tests to run without GlucoseProvider.
-    }
-    try {
-      context.read<WaterProvider>().clear();
-    } on ProviderNotFoundException catch (_) {
-      // Allows isolated AuthGate widget tests to run without WaterProvider.
-    }
-    try {
-      context.read<ExerciseProvider>().clear();
-    } on ProviderNotFoundException catch (_) {
-      // Allows isolated AuthGate widget tests to run without ExerciseProvider.
-    }
-    try {
-      context.read<MedicationProvider>().clear();
-    } on ProviderNotFoundException catch (_) {
-      // Allows isolated AuthGate widget tests to run without MedicationProvider.
-    }
-    try {
-      context.read<MealProvider>().clear();
-    } on ProviderNotFoundException catch (_) {
-      // Allows isolated AuthGate widget tests to run without MealProvider.
-    }
-    context.read<AuthProvider>().logout();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final auth = context.watch<AuthProvider>();
-    final user = auth.currentUser;
-
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: colors.bgPrimarySubtle,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.person_outline_rounded,
-                  color: colors.textBrand,
-                  size: 30,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                user?.name ?? 'Profile',
-                style: AppTextStyles.h2.copyWith(color: colors.textPrimary),
-                textAlign: TextAlign.center,
-              ),
-              if (user?.email != null && user!.email.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  user.email,
-                  style: AppTextStyles.bodyDefault.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Profile — coming soon',
-                style: AppTextStyles.captionDefault.copyWith(
-                  color: colors.textTertiary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              PrimaryButton(
-                key: const Key('profile_logout_button'),
-                text: 'Log Out',
-                isLoading: auth.isLoading,
-                onPressed: () => _handleLogout(context),
               ),
             ],
           ),

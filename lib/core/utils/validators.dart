@@ -26,6 +26,12 @@ abstract final class AppValidators {
   static const int maxMealCarbsG = 500;
   static const int minMealCalories = 1;
   static const int maxMealCalories = 5000;
+  static const int minProfileAge = 1;
+  static const int maxProfileAge = 120;
+  static const double minProfileHeightCm = 50.0;
+  static const double maxProfileHeightCm = 250.0;
+  static const double minProfileWeightKg = 10.0;
+  static const double maxProfileWeightKg = 400.0;
 
   /// Full password requirements, shown below password-creation fields.
   static const String passwordRequirementsText =
@@ -213,6 +219,42 @@ abstract final class AppValidators {
     if (parsed == null) return 'Enter a valid whole number';
     if (parsed < minMealCalories || parsed > maxMealCalories) {
       return 'Calories must be between $minMealCalories and $maxMealCalories kcal';
+    }
+    return null;
+  }
+
+  /// Validates an optional profile age in years (`1–120` whole number when provided).
+  static String? profileAge(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid age';
+    if (parsed < minProfileAge || parsed > maxProfileAge) {
+      return 'Age must be between $minProfileAge and $maxProfileAge';
+    }
+    return null;
+  }
+
+  /// Validates an optional profile height in cm (`50–250 cm` when provided).
+  static String? profileHeightCm(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid height';
+    if (parsed < minProfileHeightCm || parsed > maxProfileHeightCm) {
+      return 'Height must be between ${minProfileHeightCm.toInt()} and ${maxProfileHeightCm.toInt()} cm';
+    }
+    return null;
+  }
+
+  /// Validates an optional profile weight in kg (`10–400 kg` when provided).
+  static String? profileWeightKg(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null) return 'Enter a valid weight';
+    if (parsed < minProfileWeightKg || parsed > maxProfileWeightKg) {
+      return 'Weight must be between ${minProfileWeightKg.toInt()} and ${maxProfileWeightKg.toInt()} kg';
     }
     return null;
   }

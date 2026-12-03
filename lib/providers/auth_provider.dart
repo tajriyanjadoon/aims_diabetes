@@ -22,6 +22,7 @@ class AuthProvider extends ChangeNotifier {
   bool _isCheckingSession = true;
   bool _isAuthenticated = false;
   bool _isLoading = false;
+  bool _isSaving = false;
   UserModel? _currentUser;
   String? _errorMessage;
   String? _successMessage;
@@ -40,6 +41,9 @@ class AuthProvider extends ChangeNotifier {
 
   /// True if an authentication action (login, register, logout) is in progress.
   bool get isLoading => _isLoading;
+
+  /// True if a profile update is currently being saved.
+  bool get isSaving => _isSaving;
 
   /// The profile of the currently logged-in user, or null if unauthenticated.
   UserModel? get currentUser => _currentUser;
@@ -175,6 +179,46 @@ class AuthProvider extends ChangeNotifier {
       return false;
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Updates the signed-in user's profile fields.
+  ///
+  /// Prevents duplicate submissions while a save is already in progress.
+  /// Returns `true` on success and updates [currentUser], or `false` on failure.
+  Future<bool> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    if (_isSaving) return false;
+
+    _isSaving = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final updated = await _service.updateProfile(
+        name: name?.trim(),
+        email: email?.trim(),
+        age: age,
+        gender: gender,
+        heightCm: heightCm,
+        weightKg: weightKg,
+        diabetesType: diabetesType,
+      );
+      _currentUser = updated;
+      return true;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      return false;
+    } finally {
+      _isSaving = false;
       notifyListeners();
     }
   }

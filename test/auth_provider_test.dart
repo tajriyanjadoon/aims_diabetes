@@ -64,6 +64,29 @@ class FakeAuthService implements AuthService {
   Future<void> refreshToken() async {
     if (errorToThrow != null) throw errorToThrow!;
   }
+
+  @override
+  Future<UserModel> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    final base = mockUser ?? const UserModel(id: 1, name: 'Test User', email: 'test@example.com');
+    return base.copyWith(
+      name: name,
+      email: email,
+      age: age,
+      gender: gender,
+      heightCm: heightCm,
+      weightKg: weightKg,
+      diabetesType: diabetesType,
+    );
+  }
 }
 
 void main() {

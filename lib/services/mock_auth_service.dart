@@ -27,6 +27,7 @@ class MockAuthService implements AuthService {
   MockAuthService({
     TokenStorage? tokenStorage,
     this.simulatedDelay = Duration.zero,
+    this.simulateError = false,
     bool seedDemoAccount = true,
   }) : _tokenStorage = tokenStorage {
     if (seedDemoAccount) {
@@ -41,6 +42,7 @@ class MockAuthService implements AuthService {
 
   final TokenStorage? _tokenStorage;
   final Duration simulatedDelay;
+  final bool simulateError;
 
   final Map<String, _MockAccount> _accounts = <String, _MockAccount>{};
   int _nextId = 2; // id 1 is the seeded demo account
@@ -139,6 +141,78 @@ class MockAuthService implements AuthService {
     if (currentPassword == 'wrong_password') {
       throw ApiException('Current password is incorrect', statusCode: 400);
     }
+  }
+
+  @override
+  Future<UserModel> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    await _delay();
+
+    if (simulateError) {
+      throw ApiException('Unable to update profile right now.', statusCode: 500);
+    }
+
+    final current = _currentUser;
+    if (current == null) {
+      throw ApiException('No active session.', statusCode: 401);
+    }
+
+    final oldKey = _normalize(current.email);
+    final trimmedEmail = email?.trim();
+    final newKey =
+        trimmedEmail != null ? _normalize(trimmedEmail) : oldKey;
+
+    if (newKey != oldKey && _accounts.containsKey(newKey)) {
+      throw ApiException(duplicateEmailMessage, statusCode: 409);
+    }
+
+    var updated = current.copyWith(
+      name: name?.trim(),
+      email: trimmedEmail,
+      age: age,
+      gender: gender,
+      heightCm: heightCm,
+      weightKg: weightKg,
+      diabetesType: diabetesType,
+    );
+
+    if (updated.heightCm != null &&
+        updated.heightCm! > 0 &&
+        updated.weightKg != null &&
+        updated.weightKg! > 0) {
+      final heightM = updated.heightCm! / 100.0;
+      final rawBmi = updated.weightKg! / (heightM * heightM);
+      final roundedBmi = double.parse(rawBmi.toStringAsFixed(1));
+      updated = updated.copyWith(
+        bmi: roundedBmi,
+        bmiCategory: _bmiCategoryFor(roundedBmi),
+      );
+    }
+
+    final existingAccount = _accounts[oldKey];
+    if (existingAccount != null) {
+      if (newKey != oldKey) {
+        _accounts.remove(oldKey);
+      }
+      _accounts[newKey] = _MockAccount(updated, existingAccount.password);
+    }
+
+    _currentUser = updated;
+    return updated;
+  }
+
+  static String _bmiCategoryFor(double bmi) {
+    if (bmi < 18.5) return 'Underweight';
+    if (bmi < 25.0) return 'Normal';
+    if (bmi < 30.0) return 'Overweight';
+    return 'Obese';
   }
 
   @override
