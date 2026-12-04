@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
@@ -49,6 +50,11 @@ Future<void> performLogout(BuildContext context) {
     context.read<SettingsProvider>().clear();
   } on ProviderNotFoundException catch (_) {
     // Allows isolated widget tests to run without SettingsProvider.
+  }
+  try {
+    context.read<ChatProvider>().clear();
+  } on ProviderNotFoundException catch (_) {
+    // Allows isolated widget tests to run without ChatProvider.
   }
   return context.read<AuthProvider>().logout();
 }

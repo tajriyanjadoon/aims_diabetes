@@ -197,7 +197,7 @@ void main() {
       // Switch through tabs
       await tester.tap(find.byKey(const Key('nav_tab_chat')));
       await tester.pumpAndSettle();
-      expect(find.text('Chat — coming soon'), findsOneWidget);
+      expect(find.text('AI Assistant'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_tab_track')));
       await tester.pumpAndSettle();

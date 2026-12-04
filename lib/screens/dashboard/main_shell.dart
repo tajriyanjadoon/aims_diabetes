@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../chat/chat_screen.dart';
 import '../exercise/log_workout_screen.dart';
 import '../glucose/add_glucose_reading_screen.dart';
 import '../meals/add_meal_screen.dart';
@@ -28,7 +29,7 @@ class _MainShellState extends State<MainShell> {
 
   static const List<Widget> _tabs = <Widget>[
     HomeScreen(),
-    _ChatPlaceholderTab(),
+    ChatScreen(),
     TrackScreen(),
     ProfileScreen(),
   ];
@@ -358,61 +359,6 @@ class _QuickAddTile extends StatelessWidget {
         color: colors.textTertiary,
       ),
       onTap: onTap,
-    );
-  }
-}
-
-class _ChatPlaceholderTab extends StatelessWidget {
-  const _ChatPlaceholderTab();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _SimplePlaceholderTab(
-      icon: Icons.chat_bubble_outline_rounded,
-      title: 'Chat — coming soon',
-    );
-  }
-}
-
-class _SimplePlaceholderTab extends StatelessWidget {
-  const _SimplePlaceholderTab({
-    required this.icon,
-    required this.title,
-  });
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: colors.bgPrimarySubtle,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: colors.textBrand, size: 30),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                title,
-                style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

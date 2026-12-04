@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'core/routes/auth_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/chat_provider.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/exercise_provider.dart';
 import 'providers/glucose_provider.dart';
@@ -37,6 +38,7 @@ class MyApp extends StatelessWidget {
     this.medicationProvider,
     this.mealProvider,
     this.settingsProvider,
+    this.chatProvider,
   });
 
   /// Optional [AuthProvider] instance for testing and custom injection.
@@ -65,6 +67,9 @@ class MyApp extends StatelessWidget {
 
   /// Optional [SettingsProvider] instance for testing and custom injection.
   final SettingsProvider? settingsProvider;
+
+  /// Optional [ChatProvider] instance for testing and custom injection.
+  final ChatProvider? chatProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +144,14 @@ class MyApp extends StatelessWidget {
         else
           ChangeNotifierProvider<SettingsProvider>(
             create: (_) => SettingsProvider(),
+          ),
+        if (chatProvider != null)
+          ChangeNotifierProvider<ChatProvider>.value(
+            value: chatProvider!,
+          )
+        else
+          ChangeNotifierProvider<ChatProvider>(
+            create: (_) => ChatProvider(),
           ),
       ],
       child: MaterialApp(
