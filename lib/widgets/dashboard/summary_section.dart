@@ -27,6 +27,7 @@ class SummarySection extends StatelessWidget {
     this.isMedicationLoading = false,
     this.meal = const MealDailySummary.empty(),
     this.isMealLoading = false,
+    this.onAnalyticsTap,
   });
 
   final WaterDailySummary water;
@@ -37,6 +38,7 @@ class SummarySection extends StatelessWidget {
   final bool isMedicationLoading;
   final MealDailySummary meal;
   final bool isMealLoading;
+  final VoidCallback? onAnalyticsTap;
 
   String _formatLiters(double value) {
     if (value == value.roundToDouble()) {
@@ -54,9 +56,46 @@ class SummarySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          "Today's summary",
-          style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                "Today's summary",
+                style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+              ),
+            ),
+            if (onAnalyticsTap != null)
+              InkWell(
+                key: const Key('dashboard_analytics_link'),
+                onTap: onAnalyticsTap,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xxs,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Analytics',
+                        style: AppTextStyles.labelStrong.copyWith(
+                          color: colors.textBrand,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.textBrand,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(

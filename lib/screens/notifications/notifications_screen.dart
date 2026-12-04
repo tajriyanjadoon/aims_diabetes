@@ -6,6 +6,7 @@ import '../../models/notification_model.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/common/state_views.dart';
 import '../../widgets/notifications/notification_tile.dart';
+import '../analytics/analytics_screen.dart';
 import '../glucose/glucose_screen.dart';
 import '../medication/medication_screen.dart';
 import '../risk_assessment/risk_assessment_screen.dart';
@@ -59,19 +60,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
     if (!context.mounted) return;
 
-    final Widget? destination = switch (item.category) {
+    final Widget destination = switch (item.category) {
       NotificationCategory.medication => const MedicationScreen(),
       NotificationCategory.water => const WaterScreen(),
       NotificationCategory.glucose => const GlucoseScreen(),
       NotificationCategory.risk => const RiskAssessmentScreen(),
-      NotificationCategory.insight => null,
+      NotificationCategory.insight => const AnalyticsScreen(),
     };
 
-    if (destination != null) {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(builder: (_) => destination),
-      );
-    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => destination),
+    );
   }
 
   @override

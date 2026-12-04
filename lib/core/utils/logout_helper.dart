@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
+import '../../providers/analytics_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/dashboard_provider.dart';
@@ -67,6 +68,11 @@ Future<void> performLogout(BuildContext context) {
     context.read<NotificationProvider>().clear();
   } on ProviderNotFoundException catch (_) {
     // Allows isolated widget tests to run without NotificationProvider.
+  }
+  try {
+    context.read<AnalyticsProvider>().clear();
+  } on ProviderNotFoundException catch (_) {
+    // Allows isolated widget tests to run without AnalyticsProvider.
   }
   return context.read<AuthProvider>().logout();
 }

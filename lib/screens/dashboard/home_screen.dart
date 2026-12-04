@@ -23,6 +23,7 @@ import '../../widgets/dashboard/reminders_card.dart';
 import '../../widgets/dashboard/risk_card.dart';
 import '../../widgets/dashboard/summary_section.dart';
 import '../../widgets/medication/medication_dose_tile.dart';
+import '../analytics/analytics_screen.dart';
 import '../glucose/glucose_screen.dart';
 import '../meals/meal_screen.dart';
 import '../medication/medication_screen.dart';
@@ -465,6 +466,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   isMedicationLoading: isMedicationLoading,
                   meal: mealSummary,
                   isMealLoading: isMealLoading,
+                  onAnalyticsTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AnalyticsScreen(),
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
