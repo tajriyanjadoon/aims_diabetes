@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/dashboard_model.dart';
+import '../../screens/dashboard/reminders_screen.dart';
 
 /// "Reminders" section for the Home Dashboard matching Figma node `9:64`.
 ///
@@ -13,23 +14,26 @@ class RemindersCard extends StatelessWidget {
     super.key,
     required this.reminders,
     this.onReminderTap,
+    this.onSeeAllTap,
   });
 
   final List<DashboardReminder> reminders;
   final ValueChanged<DashboardReminder>? onReminderTap;
+  final VoidCallback? onSeeAllTap;
 
-  void _onSeeAllTap(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Reminders — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  void _handleSeeAllTap(BuildContext context) {
+    if (onSeeAllTap != null) {
+      onSeeAllTap!();
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const RemindersScreen(),
+      ),
+    );
   }
 
-  IconData _iconForCategory(String category) {
+  static IconData iconForCategory(String category) {
     switch (category.trim().toLowerCase()) {
       case 'medication':
       case 'med':
@@ -46,7 +50,7 @@ class RemindersCard extends StatelessWidget {
     }
   }
 
-  Color _colorForCategory(AppThemeColors colors, String category) {
+  static Color colorForCategory(AppThemeColors colors, String category) {
     switch (category.trim().toLowerCase()) {
       case 'medication':
       case 'med':
@@ -81,7 +85,7 @@ class RemindersCard extends StatelessWidget {
             ),
             InkWell(
               key: const Key('dashboard_reminders_see_all'),
-              onTap: () => _onSeeAllTap(context),
+              onTap: () => _handleSeeAllTap(context),
               borderRadius: BorderRadius.circular(AppRadius.xs),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -142,10 +146,10 @@ class RemindersCard extends StatelessWidget {
                           thickness: 1,
                           color: colors.borderSubtle,
                         ),
-                      _ReminderRow(
-                        icon: _iconForCategory(reminders[i].category),
+                      ReminderRow(
+                        icon: iconForCategory(reminders[i].category),
                         iconColor:
-                            _colorForCategory(colors, reminders[i].category),
+                            colorForCategory(colors, reminders[i].category),
                         title: reminders[i].title,
                         subtitle: reminders[i].subtitle,
                         timeLabel: reminders[i].timeLabel,
@@ -162,8 +166,10 @@ class RemindersCard extends StatelessWidget {
   }
 }
 
-class _ReminderRow extends StatelessWidget {
-  const _ReminderRow({
+/// Reusable reminder row shared by [RemindersCard] and [RemindersScreen].
+class ReminderRow extends StatelessWidget {
+  const ReminderRow({
+    super.key,
     required this.icon,
     required this.iconColor,
     required this.title,

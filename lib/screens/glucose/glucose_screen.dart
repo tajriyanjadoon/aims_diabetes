@@ -11,6 +11,7 @@ import '../../widgets/glucose/glucose_reading_tile.dart';
 import '../../widgets/glucose/glucose_stats_row.dart';
 import '../../widgets/glucose/glucose_trend_chart.dart';
 import 'add_glucose_reading_screen.dart';
+import 'glucose_history_screen.dart';
 
 /// Blood Glucose Tracking screen (Figma `06 · Glucose Tracking`, node `51:130`).
 ///
@@ -33,17 +34,6 @@ class _GlucoseScreenState extends State<GlucoseScreen> {
       if (!mounted) return;
       context.read<GlucoseProvider>().loadReadings();
     });
-  }
-
-  void _showComingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('$feature — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
   }
 
   Future<void> _openAddReading(BuildContext context) async {
@@ -183,7 +173,13 @@ class _GlucoseScreenState extends State<GlucoseScreen> {
                 ),
                 InkWell(
                   key: const Key('glucose_see_all_button'),
-                  onTap: () => _showComingSoon(context, 'See all'),
+                  onTap: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const GlucoseHistoryScreen(),
+                      ),
+                    );
+                  },
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

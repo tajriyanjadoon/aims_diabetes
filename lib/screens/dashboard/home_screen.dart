@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/reminders_helper.dart';
 import '../../models/dashboard_model.dart';
 import '../../models/exercise_model.dart';
 import '../../models/meal_model.dart';
@@ -22,12 +23,10 @@ import '../../widgets/dashboard/quick_actions_row.dart';
 import '../../widgets/dashboard/reminders_card.dart';
 import '../../widgets/dashboard/risk_card.dart';
 import '../../widgets/dashboard/summary_section.dart';
-import '../../widgets/medication/medication_dose_tile.dart';
 import '../analytics/analytics_screen.dart';
 import '../glucose/glucose_screen.dart';
-import '../meals/meal_screen.dart';
-import '../medication/medication_screen.dart';
 import '../notifications/notifications_screen.dart';
+import 'reminders_screen.dart';
 
 /// Home Dashboard screen (Phase 3 complete).
 ///
@@ -165,84 +164,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ?riskFuture,
       ?notificationFuture,
     ]);
-  }
-
-  /// Merges live pending medication doses (from [MedicationProvider]) and a
-  /// live `"Log your lunch"` reminder (shown only when [MealProvider] has no
-  /// `'Lunch'` logged today) with the remaining reminders from
-  /// [DashboardProvider]. Keeps [RemindersCard] purely presentational.
-  List<DashboardReminder> _buildMergedReminders(
-    List<DashboardReminder> dashboardReminders,
-    MedicationProvider? medicationProvider,
-    MealProvider? mealProvider,
-  ) {
-    final result = <DashboardReminder>[];
-
-    // 1) Medication reminders (live when MedicationProvider is present).
-    if (medicationProvider != null) {
-      result.addAll(
-        medicationProvider.pendingDoses
-            .where((dose) => dose.remindersEnabled)
-            .map(
-              (dose) => DashboardReminder(
-                id: 'med_dose_${dose.id}',
-                title: '${dose.medicationName} ${dose.dosage}'.trim(),
-                subtitle: (dose.notes != null && dose.notes!.trim().isNotEmpty)
-                    ? dose.notes!.trim()
-                    : 'Scheduled dose',
-                timeLabel:
-                    MedicationDoseTile.formatScheduledTime(dose.scheduledAt),
-                category: 'medication',
-                isCompleted: false,
-              ),
-            ),
-      );
-    } else {
-      result.addAll(
-        dashboardReminders.where((r) {
-          final cat = r.category.trim().toLowerCase();
-          return cat == 'medication' || cat == 'med' || cat == 'pill';
-        }),
-      );
-    }
-
-    // 2) Remaining non-medication, non-meal reminders (e.g. water).
-    result.addAll(
-      dashboardReminders.where((r) {
-        final cat = r.category.trim().toLowerCase();
-        return cat != 'medication' &&
-            cat != 'med' &&
-            cat != 'pill' &&
-            cat != 'meal' &&
-            cat != 'food';
-      }),
-    );
-
-    // 3) Meal reminder: live when MealProvider is present (shown only while
-    //    no Lunch is logged today); falls back to DashboardProvider otherwise.
-    if (mealProvider != null) {
-      if (!mealProvider.hasMealType('Lunch')) {
-        result.add(
-          const DashboardReminder(
-            id: 'meal_lunch',
-            title: 'Log your lunch',
-            subtitle: 'Meal tracking',
-            timeLabel: '2:00 PM',
-            category: 'meal',
-            isCompleted: false,
-          ),
-        );
-      }
-    } else {
-      result.addAll(
-        dashboardReminders.where((r) {
-          final cat = r.category.trim().toLowerCase();
-          return cat == 'meal' || cat == 'food';
-        }),
-      );
-    }
-
-    return result;
   }
 
   String _greetingForHour(int hour) {
@@ -387,10 +308,10 @@ class _HomeScreenState extends State<HomeScreen> {
         riskProvider?.latestResult?.toDashboardSummary(now: DateTime.now()) ??
             data?.risk;
     final mergedReminders = data != null
-        ? _buildMergedReminders(
-            data.reminders,
-            medicationProvider,
-            mealProvider,
+        ? buildMergedReminders(
+            dashboardReminders: data.reminders,
+            medicationProvider: medicationProvider,
+            mealProvider: mealProvider,
           )
         : const <DashboardReminder>[];
 
@@ -480,23 +401,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: RemindersCard(
                   reminders: mergedReminders,
-                  onReminderTap: (reminder) {
-                    final cat = reminder.category.trim().toLowerCase();
-                    if (cat == 'meal' || cat == 'food') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const MealScreen(),
-                        ),
-                      );
-                    } else if (cat == 'medication' ||
-                        cat == 'med' ||
-                        cat == 'pill') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const MedicationScreen(),
-                        ),
-                      );
-                    }
+                  onReminderTap: (reminder) =>
+                      openReminderDestination(context, reminder),
+                  onSeeAllTap: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RemindersScreen(),
+                      ),
+                    );
                   },
                 ),
               ),

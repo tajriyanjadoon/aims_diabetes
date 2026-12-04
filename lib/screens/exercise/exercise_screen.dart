@@ -9,6 +9,7 @@ import '../../widgets/common/status_pill.dart';
 import '../../widgets/exercise/exercise_log_tile.dart';
 import '../../widgets/exercise/exercise_summary_card.dart';
 import '../../widgets/exercise/exercise_weekly_chart.dart';
+import 'exercise_history_screen.dart';
 import 'log_workout_screen.dart';
 
 /// Exercise Tracking screen (Figma `08 · Exercise Tracking`, node `51:343`).
@@ -43,17 +44,6 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     if (saved == true) {
       await context.read<ExerciseProvider>().loadToday(refresh: true);
     }
-  }
-
-  void _showComingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('$feature — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
   }
 
   @override
@@ -171,7 +161,13 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                 ),
                 InkWell(
                   key: const Key('exercise_see_all_button'),
-                  onTap: () => _showComingSoon(context, 'See all'),
+                  onTap: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ExerciseHistoryScreen(),
+                      ),
+                    );
+                  },
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

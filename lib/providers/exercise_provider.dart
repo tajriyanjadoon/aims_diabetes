@@ -22,6 +22,7 @@ class ExerciseProvider extends ChangeNotifier {
   bool _isSaving = false;
   String? _errorMessage;
   List<ExerciseLog> _todayLogs = const [];
+  List<ExerciseLog> _recentLogs = const [];
   ExerciseSummary _summary = const ExerciseSummary.empty();
   bool _hasLoaded = false;
 
@@ -38,6 +39,10 @@ class ExerciseProvider extends ChangeNotifier {
 
   /// Unmodifiable list of today's workouts ordered newest-first.
   List<ExerciseLog> get todayLogs => List<ExerciseLog>.unmodifiable(_todayLogs);
+
+  /// Unmodifiable list of recent workouts (including prior days) ordered newest-first.
+  List<ExerciseLog> get recentLogs =>
+      List<ExerciseLog>.unmodifiable(_recentLogs);
 
   /// Aggregated today totals and 7-day weekly bar series.
   ExerciseSummary get summary => _summary;
@@ -76,6 +81,7 @@ class ExerciseProvider extends ChangeNotifier {
 
     try {
       _todayLogs = await _service.getTodayLogs();
+      _recentLogs = await _service.getRecentLogs();
       _summary = await _service.getSummary();
       _hasLoaded = true;
     } catch (e) {
@@ -111,6 +117,7 @@ class ExerciseProvider extends ChangeNotifier {
         performedAt: performedAt,
       );
       _todayLogs = await _service.getTodayLogs();
+      _recentLogs = await _service.getRecentLogs();
       _summary = await _service.getSummary();
       _hasLoaded = true;
       return true;
@@ -136,6 +143,7 @@ class ExerciseProvider extends ChangeNotifier {
     try {
       await _service.deleteWorkout(id);
       _todayLogs = await _service.getTodayLogs();
+      _recentLogs = await _service.getRecentLogs();
       _summary = await _service.getSummary();
       return true;
     } catch (e) {
@@ -153,6 +161,7 @@ class ExerciseProvider extends ChangeNotifier {
     _isSaving = false;
     _errorMessage = null;
     _todayLogs = const [];
+    _recentLogs = const [];
     _summary = const ExerciseSummary.empty();
     _hasLoaded = false;
     notifyListeners();
