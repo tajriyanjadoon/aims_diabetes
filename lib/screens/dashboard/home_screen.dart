@@ -13,6 +13,7 @@ import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
 import '../../providers/meal_provider.dart';
 import '../../providers/medication_provider.dart';
+import '../../providers/notification_provider.dart';
 import '../../providers/risk_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../widgets/common/state_views.dart';
@@ -25,6 +26,7 @@ import '../../widgets/medication/medication_dose_tile.dart';
 import '../glucose/glucose_screen.dart';
 import '../meals/meal_screen.dart';
 import '../medication/medication_screen.dart';
+import '../notifications/notifications_screen.dart';
 
 /// Home Dashboard screen (Phase 3 complete).
 ///
@@ -89,6 +91,13 @@ class _HomeScreenState extends State<HomeScreen> {
       } on ProviderNotFoundException catch (_) {
         // Allows isolated AuthGate widget tests to run without RiskProvider.
       }
+      // Single source of truth for notifications: load NotificationProvider
+      // alongside DashboardProvider (relies on duplicate-request guard).
+      try {
+        context.read<NotificationProvider>().loadInitial();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without NotificationProvider.
+      }
     });
   }
 
@@ -138,6 +147,13 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       // Allows isolated widget tests to run without RiskProvider.
     }
+    Future<void>? notificationFuture;
+    try {
+      notificationFuture =
+          context.read<NotificationProvider>().loadInitial(refresh: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without NotificationProvider.
+    }
     await Future.wait([
       dashboardFuture,
       ?glucoseFuture,
@@ -146,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ?medicationFuture,
       ?mealFuture,
       ?riskFuture,
+      ?notificationFuture,
     ]);
   }
 
@@ -248,14 +265,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onNotificationsTap(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Notifications — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const NotificationsScreen(),
+      ),
+    );
   }
 
   @override
@@ -310,6 +324,14 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       riskProvider = null;
     }
+    // Notifications is watched so the Home bell unread badge syncs live with
+    // NotificationProvider.unreadCount (falls back to dashboard data when absent).
+    NotificationProvider? notificationProvider;
+    try {
+      notificationProvider = context.watch<NotificationProvider>();
+    } on ProviderNotFoundException catch (_) {
+      notificationProvider = null;
+    }
     final colors = context.appColors;
 
     if (dashboard.data == null && dashboard.isLoading) {
@@ -331,7 +353,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final data = dashboard.data;
-    final unreadCount = data?.unreadNotifications ?? 0;
+    final unreadCount =
+        (notificationProvider != null && notificationProvider.hasLoaded)
+            ? notificationProvider.unreadCount
+            : (data?.unreadNotifications ?? 0);
     final latestGlucose = glucoseProvider?.latestReading;
     final glucoseSeries = glucoseProvider?.dailySeries ?? const [];
     final isGlucoseLoading = glucoseProvider != null &&

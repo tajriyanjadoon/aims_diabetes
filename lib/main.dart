@@ -11,6 +11,7 @@ import 'providers/exercise_provider.dart';
 import 'providers/glucose_provider.dart';
 import 'providers/meal_provider.dart';
 import 'providers/medication_provider.dart';
+import 'providers/notification_provider.dart';
 import 'providers/password_reset_provider.dart';
 import 'providers/risk_provider.dart';
 import 'providers/settings_provider.dart';
@@ -41,6 +42,7 @@ class MyApp extends StatelessWidget {
     this.settingsProvider,
     this.chatProvider,
     this.riskProvider,
+    this.notificationProvider,
   });
 
   /// Optional [AuthProvider] instance for testing and custom injection.
@@ -75,6 +77,9 @@ class MyApp extends StatelessWidget {
 
   /// Optional [RiskProvider] instance for testing and custom injection.
   final RiskProvider? riskProvider;
+
+  /// Optional [NotificationProvider] instance for testing and custom injection.
+  final NotificationProvider? notificationProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +170,14 @@ class MyApp extends StatelessWidget {
         else
           ChangeNotifierProvider<RiskProvider>(
             create: (_) => RiskProvider(),
+          ),
+        if (notificationProvider != null)
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notificationProvider!,
+          )
+        else
+          ChangeNotifierProvider<NotificationProvider>(
+            create: (_) => NotificationProvider(),
           ),
       ],
       child: MaterialApp(
