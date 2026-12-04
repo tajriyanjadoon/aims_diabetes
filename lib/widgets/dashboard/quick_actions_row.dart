@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../screens/glucose/add_glucose_reading_screen.dart';
+import '../../screens/risk_assessment/risk_assessment_screen.dart';
 
 enum _QuickActionTone { brand, info, success, warning }
 
@@ -70,6 +71,15 @@ class QuickActionsRow extends StatelessWidget {
       Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => const AddGlucoseReadingScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (label == 'Risk Test') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const RiskAssessmentScreen(),
         ),
       );
       return;

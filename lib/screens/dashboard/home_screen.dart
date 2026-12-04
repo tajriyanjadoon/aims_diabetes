@@ -13,6 +13,7 @@ import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
 import '../../providers/meal_provider.dart';
 import '../../providers/medication_provider.dart';
+import '../../providers/risk_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../widgets/common/state_views.dart';
 import '../../widgets/dashboard/glucose_card.dart';
@@ -80,6 +81,14 @@ class _HomeScreenState extends State<HomeScreen> {
       } on ProviderNotFoundException catch (_) {
         // Allows isolated AuthGate widget tests to run without MealProvider.
       }
+      // Single source of truth for prediabetes risk: load RiskProvider
+      // alongside DashboardProvider (relies on duplicate-request guard).
+      try {
+        final userBmi = context.read<AuthProvider>().currentUser?.bmi;
+        context.read<RiskProvider>().loadInitial(userBmi: userBmi);
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated AuthGate widget tests to run without RiskProvider.
+      }
     });
   }
 
@@ -119,6 +128,16 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       // Allows isolated widget tests to run without MealProvider.
     }
+    Future<void>? riskFuture;
+    try {
+      final userBmi = context.read<AuthProvider>().currentUser?.bmi;
+      riskFuture = context.read<RiskProvider>().loadInitial(
+            userBmi: userBmi,
+            refresh: true,
+          );
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without RiskProvider.
+    }
     await Future.wait([
       dashboardFuture,
       ?glucoseFuture,
@@ -126,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ?exerciseFuture,
       ?medicationFuture,
       ?mealFuture,
+      ?riskFuture,
     ]);
   }
 
@@ -282,6 +302,14 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ProviderNotFoundException catch (_) {
       mealProvider = null;
     }
+    // Risk is watched so completing and saving a risk assessment updates the
+    // Home RiskCard live (falls back to DashboardProvider.data.risk when absent).
+    RiskProvider? riskProvider;
+    try {
+      riskProvider = context.watch<RiskProvider>();
+    } on ProviderNotFoundException catch (_) {
+      riskProvider = null;
+    }
     final colors = context.appColors;
 
     if (dashboard.data == null && dashboard.isLoading) {
@@ -329,6 +357,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final isMealLoading = mealProvider != null &&
         mealProvider.isLoading &&
         !mealProvider.hasLoaded;
+    final effectiveRisk =
+        riskProvider?.latestResult?.toDashboardSummary(now: DateTime.now()) ??
+            data?.risk;
     final mergedReminders = data != null
         ? _buildMergedReminders(
             data.reminders,
@@ -436,11 +467,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                 ),
               ),
-              if (data.risk != null) ...[
+              if (effectiveRisk != null) ...[
                 const SizedBox(height: AppSpacing.lg),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  child: RiskCard(risk: data.risk!),
+                  child: RiskCard(risk: effectiveRisk),
                 ),
               ],
               const SizedBox(height: AppSpacing.md),

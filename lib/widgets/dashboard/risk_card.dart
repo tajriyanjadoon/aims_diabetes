@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/dashboard_model.dart';
+import '../../screens/risk_assessment/risk_assessment_screen.dart';
 
 /// Prediabetes Risk card for the Home Dashboard matching Figma node `10:44`.
 ///
@@ -27,14 +28,11 @@ class RiskCard extends StatelessWidget {
   }
 
   void _onRetakeTap(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Prediabetes Risk Test — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const RiskAssessmentScreen(),
+      ),
+    );
   }
 
   @override

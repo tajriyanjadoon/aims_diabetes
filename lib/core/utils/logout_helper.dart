@@ -8,6 +8,7 @@ import '../../providers/exercise_provider.dart';
 import '../../providers/glucose_provider.dart';
 import '../../providers/meal_provider.dart';
 import '../../providers/medication_provider.dart';
+import '../../providers/risk_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/water_provider.dart';
 
@@ -55,6 +56,11 @@ Future<void> performLogout(BuildContext context) {
     context.read<ChatProvider>().clear();
   } on ProviderNotFoundException catch (_) {
     // Allows isolated widget tests to run without ChatProvider.
+  }
+  try {
+    context.read<RiskProvider>().clear();
+  } on ProviderNotFoundException catch (_) {
+    // Allows isolated widget tests to run without RiskProvider.
   }
   return context.read<AuthProvider>().logout();
 }
