@@ -10,6 +10,7 @@ import '../../providers/glucose_provider.dart';
 import '../../providers/meal_provider.dart';
 import '../../providers/medication_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/password_reset_provider.dart';
 import '../../providers/risk_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vision_provider.dart';
@@ -79,6 +80,11 @@ Future<void> performLogout(BuildContext context) {
     context.read<VisionProvider>().clear();
   } on ProviderNotFoundException catch (_) {
     // Allows isolated widget tests to run without VisionProvider.
+  }
+  try {
+    context.read<PasswordResetProvider>().reset();
+  } on ProviderNotFoundException catch (_) {
+    // Allows isolated widget tests to run without PasswordResetProvider.
   }
   return context.read<AuthProvider>().logout();
 }

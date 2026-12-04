@@ -11,6 +11,34 @@ import '../track/track_screen.dart';
 import '../water/add_water_screen.dart';
 import 'home_screen.dart';
 
+/// Inherited scope exposing [MainShell]'s tab switching to descendant widgets
+/// (for example, Home's quick actions switching to the root Chat tab).
+class MainShellScope extends InheritedWidget {
+  const MainShellScope({
+    super.key,
+    required this.selectedIndex,
+    required this.selectTab,
+    required super.child,
+  });
+
+  /// Currently active bottom navigation tab index
+  /// (`0` Home, `1` Chat, `2` Track, `3` Profile).
+  final int selectedIndex;
+
+  /// Switches [MainShell] to the tab at [index].
+  final void Function(int index) selectTab;
+
+  /// Returns the nearest [MainShellScope], or `null` when rendered outside
+  /// [MainShell] (such as in isolated widget tests).
+  static MainShellScope? of(BuildContext context) {
+    return context.getInheritedWidgetOfExactType<MainShellScope>();
+  }
+
+  @override
+  bool updateShouldNotify(MainShellScope oldWidget) =>
+      selectedIndex != oldWidget.selectedIndex;
+}
+
 /// Authenticated application shell for AIMS-Diabetes.
 ///
 /// Hosts the 4 primary tabs (`Home`, `Chat`, `Track`, `Profile`) inside an
@@ -199,9 +227,13 @@ class _MainShellState extends State<MainShell> {
     return Scaffold(
       backgroundColor: colors.bgApp,
       extendBody: true,
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _tabs,
+      body: MainShellScope(
+        selectedIndex: _selectedIndex,
+        selectTab: _onTabSelected,
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: _tabs,
+        ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(

@@ -16,7 +16,8 @@ class MockDashboardService implements DashboardService {
     this.simulateError = false,
     this.simulatedErrorMessage =
         'Unable to load dashboard data. Please try again.',
-  });
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   /// Artificial latency to exercise loading states in the UI.
   final Duration simulatedDelay;
@@ -26,6 +27,8 @@ class MockDashboardService implements DashboardService {
 
   /// Error message used when [simulateError] is enabled.
   final String simulatedErrorMessage;
+
+  final DateTime Function() _clock;
 
   @override
   Future<DashboardData> getDashboard() async {
@@ -37,6 +40,6 @@ class MockDashboardService implements DashboardService {
       throw ApiException(simulatedErrorMessage, statusCode: 500);
     }
 
-    return DashboardData.fromJson(dummyDashboardJson);
+    return DashboardData.fromJson(dummyDashboardJson(now: _clock()));
   }
 }

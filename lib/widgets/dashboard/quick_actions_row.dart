@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../screens/dashboard/main_shell.dart';
 import '../../screens/glucose/add_glucose_reading_screen.dart';
 import '../../screens/risk_assessment/risk_assessment_screen.dart';
 import '../../screens/vision_ai/vision_screen.dart';
@@ -66,6 +67,11 @@ class QuickActionsRow extends StatelessWidget {
   }
 
   void _onActionTap(BuildContext context, String label) {
+    if (label == 'Ask AI') {
+      MainShellScope.of(context)?.selectTab(1);
+      return;
+    }
+
     if (label == 'Log Sugar') {
       // Pops with the "Reading added" SnackBar on save. Note: the Home
       // GlucoseCard reflects its own mock source until backend integration.

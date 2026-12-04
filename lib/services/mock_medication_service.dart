@@ -89,7 +89,7 @@ class MockMedicationService implements MedicationService {
       DateTime? shiftedTakenAt;
       if (dose.takenAt != null) {
         final takenUtc = dose.takenAt!.toUtc();
-        shiftedTakenAt = DateTime(
+        final candidateTakenAt = DateTime(
           shiftedDay.year,
           shiftedDay.month,
           shiftedDay.day,
@@ -97,6 +97,8 @@ class MockMedicationService implements MedicationService {
           takenUtc.minute,
           takenUtc.second,
         );
+        shiftedTakenAt =
+            candidateTakenAt.isAfter(now) ? now : candidateTakenAt;
       }
 
       return dose.copyWith(

@@ -25,14 +25,14 @@ class _ControllableDashboardService implements DashboardService {
     if (shouldThrow) {
       throw errorToThrow;
     }
-    return DashboardData.fromJson(dummyDashboardJson);
+    return DashboardData.fromJson(dummyDashboardJson());
   }
 }
 
 void main() {
   group('DashboardData & Nested Models', () {
     test('1. Deserializes dummyDashboardJson completely and round-trips via toJson', () {
-      final data = DashboardData.fromJson(dummyDashboardJson);
+      final data = DashboardData.fromJson(dummyDashboardJson());
 
       expect(data.unreadNotifications, 1);
       expect(data.syncedAt, isNotNull);
@@ -47,7 +47,7 @@ void main() {
     });
 
     test('2. Parses all nested Figma reference models accurately', () {
-      final data = DashboardData.fromJson(dummyDashboardJson);
+      final data = DashboardData.fromJson(dummyDashboardJson());
 
       // Glucose
       final glucose = data.glucose!;
@@ -189,6 +189,35 @@ void main() {
         ),
       );
     });
+
+    test('6b. Stamps all dates relative to injected clock and never in the future', () async {
+      final firstClock = DateTime.utc(2027, 5, 10, 14, 30);
+      final secondClock = DateTime.utc(2028, 2, 20, 9, 15);
+
+      final firstService = MockDashboardService(
+        simulatedDelay: Duration.zero,
+        clock: () => firstClock,
+      );
+      final secondService = MockDashboardService(
+        simulatedDelay: Duration.zero,
+        clock: () => secondClock,
+      );
+
+      final first = await firstService.getDashboard();
+      final second = await secondService.getDashboard();
+
+      expect(first.syncedAt!.toUtc(), firstClock);
+      expect(first.glucose!.recordedAt!.toUtc(), firstClock.subtract(const Duration(minutes: 5)));
+      expect(first.risk!.assessedAt!.toUtc(), firstClock.subtract(const Duration(days: 14)));
+      expect(first.glucose!.recordedAt!.isAfter(firstClock), isFalse);
+      expect(first.risk!.assessedAt!.isAfter(firstClock), isFalse);
+      expect(first.syncedAt!.isAfter(firstClock), isFalse);
+
+      expect(second.syncedAt!.toUtc(), secondClock);
+      expect(second.glucose!.recordedAt!.toUtc(), secondClock.subtract(const Duration(minutes: 5)));
+      expect(second.risk!.assessedAt!.toUtc(), secondClock.subtract(const Duration(days: 14)));
+      expect(second.syncedAt, isNot(first.syncedAt));
+    });
   });
 
   group('DashboardProvider', () {
@@ -209,7 +238,7 @@ void main() {
       expect(provider.hasLoaded, isFalse);
       expect(service.callCount, 1);
 
-      completer.complete(DashboardData.fromJson(dummyDashboardJson));
+      completer.complete(DashboardData.fromJson(dummyDashboardJson()));
       await Future.wait([future1, future2]);
 
       expect(provider.isLoading, isFalse);

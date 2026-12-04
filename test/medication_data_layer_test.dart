@@ -130,6 +130,37 @@ void main() {
     );
 
     test(
+      'clamps seeded takenAt to not be in the future on early-morning clocks while keeping upcoming scheduledAt',
+      () async {
+        final earlyMorning = DateTime(2027, 4, 15, 6, 0);
+        final service = MockMedicationService(
+          simulatedDelay: Duration.zero,
+          clock: () => earlyMorning,
+        );
+
+        final todayDoses = await service.getTodayDoses();
+        expect(todayDoses, hasLength(3));
+
+        // Taken morning doses have takenAt clamped to <= now (06:00).
+        expect(todayDoses[0].isTaken, isTrue);
+        expect(todayDoses[0].takenAt, isNotNull);
+        expect(todayDoses[0].takenAt!.isAfter(earlyMorning), isFalse);
+        expect(todayDoses[0].takenAt, earlyMorning);
+
+        expect(todayDoses[1].isTaken, isTrue);
+        expect(todayDoses[1].takenAt, isNotNull);
+        expect(todayDoses[1].takenAt!.isAfter(earlyMorning), isFalse);
+        expect(todayDoses[1].takenAt, earlyMorning);
+
+        // Upcoming evening dose remains scheduled in the future at 20:00.
+        expect(todayDoses[2].isTaken, isFalse);
+        expect(todayDoses[2].takenAt, isNull);
+        expect(todayDoses[2].scheduledAt.hour, 20);
+        expect(todayDoses[2].scheduledAt.isAfter(earlyMorning), isTrue);
+      },
+    );
+
+    test(
       'toggleDoseTaken flips isTaken, sets/clears takenAt, and updates today & weekly summary',
       () async {
         final now = DateTime(2027, 4, 15, 20, 10);

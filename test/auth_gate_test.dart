@@ -8,11 +8,15 @@ import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/models/user_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
+import 'package:aims_diabetes/providers/password_reset_provider.dart';
 import 'package:aims_diabetes/screens/authentication/login_screen.dart';
+import 'package:aims_diabetes/screens/chat/chat_screen.dart';
 import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
 import 'package:aims_diabetes/services/auth_service.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_dashboard_service.dart';
+import 'package:aims_diabetes/services/mock_password_reset_service.dart';
+import 'package:aims_diabetes/widgets/dashboard/quick_actions_row.dart';
 
 class StubAuthService implements AuthService {
   StubAuthService({this.initialSession = false});
@@ -80,6 +84,7 @@ class StubAuthService implements AuthService {
 Widget _wrapGate(
   AuthProvider authProvider, {
   DashboardProvider? dashboardProvider,
+  PasswordResetProvider? passwordResetProvider,
   ThemeMode themeMode = ThemeMode.light,
 }) {
   return MultiProvider(
@@ -89,6 +94,10 @@ Widget _wrapGate(
         value: dashboardProvider ??
             DashboardProvider(MockDashboardService(simulatedDelay: Duration.zero)),
       ),
+      if (passwordResetProvider != null)
+        ChangeNotifierProvider<PasswordResetProvider>.value(
+          value: passwordResetProvider,
+        ),
     ],
     child: MaterialApp(
       theme: AppTheme.light,
@@ -186,6 +195,38 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
     });
 
+    testWidgets('Profile tab Log Out resets PasswordResetProvider state', (tester) async {
+      final stubService = StubAuthService(initialSession: true);
+      final authProvider = AuthProvider(stubService);
+      final passwordResetProvider = PasswordResetProvider(
+        MockPasswordResetService(simulatedDelay: Duration.zero),
+      );
+      await authProvider.login(email: 'patient@example.com', password: 'password');
+      await passwordResetProvider.requestOtp('patient@example.com');
+      await passwordResetProvider.verifyOtp(
+        passwordResetProvider.developmentOtpHint!,
+      );
+      expect(passwordResetProvider.email, 'patient@example.com');
+      expect(passwordResetProvider.isOtpVerified, isTrue);
+
+      await tester.pumpWidget(
+        _wrapGate(authProvider, passwordResetProvider: passwordResetProvider),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('nav_tab_profile')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('profile_logout_button')));
+      await tester.tap(find.byKey(const Key('profile_logout_button')));
+      await tester.pumpAndSettle();
+
+      expect(passwordResetProvider.email, isNull);
+      expect(passwordResetProvider.isOtpVerified, isFalse);
+      expect(passwordResetProvider.errorMessage, isNull);
+      expect(authProvider.isAuthenticated, isFalse);
+    });
+
     testWidgets('Tabs switch cleanly and center FAB opens quick-add sheet', (tester) async {
       final mockService = MockAuthService();
       final provider = AuthProvider(mockService);
@@ -216,6 +257,51 @@ void main() {
       expect(find.text('Log Water'), findsOneWidget);
       expect(find.text('Log Exercise'), findsOneWidget);
       expect(find.text('Log Medication'), findsOneWidget);
+    });
+
+    testWidgets('Tapping Ask AI quick action switches MainShell to Chat tab', (tester) async {
+      final mockService = MockAuthService();
+      final provider = AuthProvider(mockService);
+      await provider.login(email: 'sara@example.com', password: dummyUserPassword);
+
+      await tester.pumpWidget(_wrapGate(provider));
+      await tester.pumpAndSettle();
+
+      // Starts on Home tab (index 0)
+      final stackBefore = tester.widget<IndexedStack>(find.byType(IndexedStack));
+      expect(stackBefore.index, 0);
+
+      await tester.ensureVisible(find.text('Ask AI'));
+      await tester.tap(find.text('Ask AI'));
+      await tester.pumpAndSettle();
+
+      // Switches to Chat tab (index 1) without pushing a standalone route
+      final stackAfter = tester.widget<IndexedStack>(find.byType(IndexedStack));
+      expect(stackAfter.index, 1);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.text('AI Assistant'), findsOneWidget);
+      expect(find.text('Ask AI — Coming soon'), findsNothing);
+    });
+
+    testWidgets('Ask AI is a safe no-op when QuickActionsRow renders outside MainShellScope', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: QuickActionsRow(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ask AI'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(QuickActionsRow), findsOneWidget);
+      expect(find.text('Ask AI — Coming soon'), findsNothing);
     });
 
     testWidgets('Logging in from LoginScreen automatically routes to MainShell', (tester) async {
