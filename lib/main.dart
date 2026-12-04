@@ -1,7 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:provider/provider.dart';
 
+import 'core/routes/auth_gate.dart';
 import 'core/theme/app_theme.dart';
+import 'providers/analytics_provider.dart';
+import 'providers/auth_provider.dart';
+import 'providers/chat_provider.dart';
+import 'providers/dashboard_provider.dart';
+import 'providers/exercise_provider.dart';
+import 'providers/glucose_provider.dart';
+import 'providers/meal_provider.dart';
+import 'providers/medication_provider.dart';
+import 'providers/notification_provider.dart';
+import 'providers/password_reset_provider.dart';
+import 'providers/risk_provider.dart';
+import 'providers/settings_provider.dart';
+import 'providers/vision_provider.dart';
+import 'providers/water_provider.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -15,101 +31,188 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({
+    super.key,
+    this.authProvider,
+    this.passwordResetProvider,
+    this.dashboardProvider,
+    this.glucoseProvider,
+    this.waterProvider,
+    this.exerciseProvider,
+    this.medicationProvider,
+    this.mealProvider,
+    this.settingsProvider,
+    this.chatProvider,
+    this.riskProvider,
+    this.notificationProvider,
+    this.analyticsProvider,
+    this.visionProvider,
+  });
+
+  /// Optional [AuthProvider] instance for testing and custom injection.
+  final AuthProvider? authProvider;
+
+  /// Optional [PasswordResetProvider] instance for testing and custom injection.
+  final PasswordResetProvider? passwordResetProvider;
+
+  /// Optional [DashboardProvider] instance for testing and custom injection.
+  final DashboardProvider? dashboardProvider;
+
+  /// Optional [GlucoseProvider] instance for testing and custom injection.
+  final GlucoseProvider? glucoseProvider;
+
+  /// Optional [WaterProvider] instance for testing and custom injection.
+  final WaterProvider? waterProvider;
+
+  /// Optional [ExerciseProvider] instance for testing and custom injection.
+  final ExerciseProvider? exerciseProvider;
+
+  /// Optional [MedicationProvider] instance for testing and custom injection.
+  final MedicationProvider? medicationProvider;
+
+  /// Optional [MealProvider] instance for testing and custom injection.
+  final MealProvider? mealProvider;
+
+  /// Optional [SettingsProvider] instance for testing and custom injection.
+  final SettingsProvider? settingsProvider;
+
+  /// Optional [ChatProvider] instance for testing and custom injection.
+  final ChatProvider? chatProvider;
+
+  /// Optional [RiskProvider] instance for testing and custom injection.
+  final RiskProvider? riskProvider;
+
+  /// Optional [NotificationProvider] instance for testing and custom injection.
+  final NotificationProvider? notificationProvider;
+
+  /// Optional [AnalyticsProvider] instance for testing and custom injection.
+  final AnalyticsProvider? analyticsProvider;
+
+  /// Optional [VisionProvider] instance for testing and custom injection.
+  final VisionProvider? visionProvider;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'AIMS-Diabetes',
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: const MyHomePage(title: 'AIMS-Diabetes Counter Demo'),
-    );
-  }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    return MultiProvider(
+      providers: [
+        if (authProvider != null)
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider!)
+        else
+          ChangeNotifierProvider<AuthProvider>(
+            create: (_) => AuthProvider()..initialize(),
+          ),
+        if (passwordResetProvider != null)
+          ChangeNotifierProvider<PasswordResetProvider>.value(
+            value: passwordResetProvider!,
+          )
+        else
+          ChangeNotifierProvider<PasswordResetProvider>(
+            create: (_) => PasswordResetProvider(),
+          ),
+        if (dashboardProvider != null)
+          ChangeNotifierProvider<DashboardProvider>.value(
+            value: dashboardProvider!,
+          )
+        else
+          ChangeNotifierProvider<DashboardProvider>(
+            create: (_) => DashboardProvider(),
+          ),
+        if (glucoseProvider != null)
+          ChangeNotifierProvider<GlucoseProvider>.value(
+            value: glucoseProvider!,
+          )
+        else
+          ChangeNotifierProvider<GlucoseProvider>(
+            create: (_) => GlucoseProvider(),
+          ),
+        if (waterProvider != null)
+          ChangeNotifierProvider<WaterProvider>.value(
+            value: waterProvider!,
+          )
+        else
+          ChangeNotifierProvider<WaterProvider>(
+            create: (_) => WaterProvider(),
+          ),
+        if (exerciseProvider != null)
+          ChangeNotifierProvider<ExerciseProvider>.value(
+            value: exerciseProvider!,
+          )
+        else
+          ChangeNotifierProvider<ExerciseProvider>(
+            create: (_) => ExerciseProvider(),
+          ),
+        if (medicationProvider != null)
+          ChangeNotifierProvider<MedicationProvider>.value(
+            value: medicationProvider!,
+          )
+        else
+          ChangeNotifierProvider<MedicationProvider>(
+            create: (_) => MedicationProvider(),
+          ),
+        if (mealProvider != null)
+          ChangeNotifierProvider<MealProvider>.value(
+            value: mealProvider!,
+          )
+        else
+          ChangeNotifierProvider<MealProvider>(
+            create: (_) => MealProvider(),
+          ),
+        if (settingsProvider != null)
+          ChangeNotifierProvider<SettingsProvider>.value(
+            value: settingsProvider!,
+          )
+        else
+          ChangeNotifierProvider<SettingsProvider>(
+            create: (_) => SettingsProvider(),
+          ),
+        if (chatProvider != null)
+          ChangeNotifierProvider<ChatProvider>.value(
+            value: chatProvider!,
+          )
+        else
+          ChangeNotifierProvider<ChatProvider>(
+            create: (_) => ChatProvider(),
+          ),
+        if (riskProvider != null)
+          ChangeNotifierProvider<RiskProvider>.value(
+            value: riskProvider!,
+          )
+        else
+          ChangeNotifierProvider<RiskProvider>(
+            create: (_) => RiskProvider(),
+          ),
+        if (notificationProvider != null)
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notificationProvider!,
+          )
+        else
+          ChangeNotifierProvider<NotificationProvider>(
+            create: (_) => NotificationProvider(),
+          ),
+        if (analyticsProvider != null)
+          ChangeNotifierProvider<AnalyticsProvider>.value(
+            value: analyticsProvider!,
+          )
+        else
+          ChangeNotifierProvider<AnalyticsProvider>(
+            create: (_) => AnalyticsProvider(),
+          ),
+        if (visionProvider != null)
+          ChangeNotifierProvider<VisionProvider>.value(
+            value: visionProvider!,
+          )
+        else
+          ChangeNotifierProvider<VisionProvider>(
+            create: (_) => VisionProvider(),
+          ),
+      ],
+      child: MaterialApp(
+        title: 'AIMSD',
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
+        debugShowCheckedModeBanner: false,
+        home: const AuthGate(),
       ),
     );
   }

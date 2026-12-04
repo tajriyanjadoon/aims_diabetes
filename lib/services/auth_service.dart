@@ -99,6 +99,38 @@ class AuthService {
     );
   }
 
+  /// Updates the signed-in user's profile fields and returns the updated [UserModel].
+  Future<UserModel> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    final payload = <String, dynamic>{
+      'name': ?name,
+      'email': ?email,
+      'age': ?age,
+      'gender': ?gender,
+      'height_cm': ?heightCm,
+      'weight_kg': ?weightKg,
+      'diabetes_type': ?diabetesType,
+    };
+
+    final response = await _apiClient.put(
+      '/users/me',
+      data: payload,
+    );
+
+    if (response is! Map<String, dynamic>) {
+      throw ApiException('Unexpected response format from profile endpoint');
+    }
+
+    return UserModel.fromJson(response);
+  }
+
   /// Checks if an active session exists (i.e. access token is present).
   Future<bool> hasSession() async {
     final token = await _tokenStorage.readAccess();
