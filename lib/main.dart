@@ -16,6 +16,7 @@ import 'providers/notification_provider.dart';
 import 'providers/password_reset_provider.dart';
 import 'providers/risk_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/vision_provider.dart';
 import 'providers/water_provider.dart';
 
 void main() async {
@@ -45,6 +46,7 @@ class MyApp extends StatelessWidget {
     this.riskProvider,
     this.notificationProvider,
     this.analyticsProvider,
+    this.visionProvider,
   });
 
   /// Optional [AuthProvider] instance for testing and custom injection.
@@ -85,6 +87,9 @@ class MyApp extends StatelessWidget {
 
   /// Optional [AnalyticsProvider] instance for testing and custom injection.
   final AnalyticsProvider? analyticsProvider;
+
+  /// Optional [VisionProvider] instance for testing and custom injection.
+  final VisionProvider? visionProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +196,14 @@ class MyApp extends StatelessWidget {
         else
           ChangeNotifierProvider<AnalyticsProvider>(
             create: (_) => AnalyticsProvider(),
+          ),
+        if (visionProvider != null)
+          ChangeNotifierProvider<VisionProvider>.value(
+            value: visionProvider!,
+          )
+        else
+          ChangeNotifierProvider<VisionProvider>(
+            create: (_) => VisionProvider(),
           ),
       ],
       child: MaterialApp(

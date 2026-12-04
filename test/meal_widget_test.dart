@@ -10,6 +10,7 @@ import 'package:aims_diabetes/providers/water_provider.dart';
 import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
 import 'package:aims_diabetes/screens/meals/add_meal_screen.dart';
 import 'package:aims_diabetes/screens/meals/meal_screen.dart';
+import 'package:aims_diabetes/screens/vision_ai/vision_screen.dart';
 import 'package:aims_diabetes/screens/medication/medication_screen.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_dashboard_service.dart';
@@ -99,7 +100,7 @@ void main() {
 
   group('AddMealScreen validation & save flow', () {
     testWidgets(
-      'rejects empty fields and shows Coming soon on Scan food with camera',
+      'rejects empty fields and opens VisionScreen on Scan food with camera',
       (tester) async {
         final service = MockMealService(
           initialMeals: const [],
@@ -111,10 +112,12 @@ void main() {
           _wrapWithMealProvider(provider, const AddMealScreen()),
         );
 
-        // Scan food placeholder
+        // Scan food opens VisionScreen (then pop back to test form validation)
         await tester.tap(find.byKey(const Key('add_meal_scan_button')));
-        await tester.pump();
-        expect(find.text('Scan food — Coming soon'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.byType(VisionScreen), findsOneWidget);
+        await tester.tap(find.byKey(const Key('vision_back_button')));
+        await tester.pumpAndSettle();
 
         // Empty submission rejected
         await tester.tap(find.byKey(const Key('add_meal_save_button')));

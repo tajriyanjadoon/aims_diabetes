@@ -4,6 +4,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../screens/glucose/add_glucose_reading_screen.dart';
 import '../../screens/risk_assessment/risk_assessment_screen.dart';
+import '../../screens/vision_ai/vision_screen.dart';
 
 enum _QuickActionTone { brand, info, success, warning }
 
@@ -80,6 +81,15 @@ class QuickActionsRow extends StatelessWidget {
       Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => const RiskAssessmentScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (label == 'Scan Meal') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const VisionScreen(),
         ),
       );
       return;

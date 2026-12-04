@@ -12,6 +12,7 @@ import '../../providers/medication_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/risk_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/vision_provider.dart';
 import '../../providers/water_provider.dart';
 
 /// Clears all user-scoped module providers and logs out via [AuthProvider].
@@ -73,6 +74,11 @@ Future<void> performLogout(BuildContext context) {
     context.read<AnalyticsProvider>().clear();
   } on ProviderNotFoundException catch (_) {
     // Allows isolated widget tests to run without AnalyticsProvider.
+  }
+  try {
+    context.read<VisionProvider>().clear();
+  } on ProviderNotFoundException catch (_) {
+    // Allows isolated widget tests to run without VisionProvider.
   }
   return context.read<AuthProvider>().logout();
 }

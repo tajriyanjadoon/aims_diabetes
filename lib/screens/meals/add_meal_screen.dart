@@ -8,6 +8,7 @@ import '../../providers/meal_provider.dart';
 import '../../widgets/common/app_text_field.dart';
 import '../../widgets/common/primary_button.dart';
 import '../../widgets/meals/meal_type_selector.dart';
+import '../vision_ai/vision_screen.dart';
 
 /// Add Meal screen (Figma `18 · Add Meal`, node `59:305`).
 ///
@@ -69,14 +70,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
   }
 
   void _onScanFoodTap(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Scan food — Coming soon'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const VisionScreen(),
+      ),
+    );
   }
 
   Future<void> _onSavePressed() async {
