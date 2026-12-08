@@ -14,6 +14,7 @@ import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/screens/authentication/login_screen.dart';
 import 'package:aims_diabetes/screens/chat/chat_screen.dart';
 import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
+import 'package:aims_diabetes/screens/vision_ai/vision_screen.dart';
 import 'package:aims_diabetes/services/chat_service.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_chat_service.dart';
@@ -80,12 +81,23 @@ void main() {
       expect(find.textContaining('Hi Sara'), findsOneWidget);
       expect(find.byKey(const Key('chat_suggested_prompts')), findsOneWidget);
       expect(find.byKey(const Key('chat_suggested_prompt_0')), findsOneWidget);
-
-      // Decorative camera & mic icons produce no snackbars on tap.
-      await tester.tap(find.byKey(const Key('chat_camera_icon')));
-      await tester.tap(find.byKey(const Key('chat_mic_icon')));
-      await tester.pump();
+      expect(find.byKey(const Key('chat_camera_icon')), findsOneWidget);
+      expect(find.byKey(const Key('chat_mic_icon')), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('tapping camera icon in ChatInputBar pushes VisionScreen', (tester) async {
+      final chat = ChatProvider(
+        MockChatService(simulatedDelay: Duration.zero),
+      );
+
+      await tester.pumpWidget(_wrapChat(chat: chat));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('chat_camera_icon')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VisionScreen), findsOneWidget);
     });
 
     testWidgets('tapping metformin suggested chip renders VERIFIED SOURCES and ChEMBL cards', (tester) async {
@@ -302,5 +314,99 @@ void main() {
       expect(chat.hasLoaded, isFalse);
       expect(find.byType(LoginScreen), findsOneWidget);
     });
+
+    testWidgets(
+      'ChatInputBar controls sit strictly above MainShell BottomAppBar and center-docked FAB',
+      (tester) async {
+        final auth = AuthProvider(MockAuthService());
+        await auth.login(email: dummyUser.email, password: dummyUserPassword);
+        final chat = ChatProvider(
+          MockChatService(simulatedDelay: Duration.zero),
+        );
+        final dashboard = DashboardProvider(
+          MockDashboardService(simulatedDelay: Duration.zero),
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<ChatProvider>.value(value: chat),
+              ChangeNotifierProvider<DashboardProvider>.value(value: dashboard),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const MainShell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav_tab_chat')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final bottomBarTop = tester.getTopLeft(find.byType(BottomAppBar)).dy;
+        final fabTop =
+            tester.getTopLeft(find.byKey(const Key('main_shell_fab'))).dy;
+        final sendButtonBottom =
+            tester.getBottomRight(find.byKey(const Key('chat_send_button'))).dy;
+        final micBottom =
+            tester.getBottomRight(find.byKey(const Key('chat_mic_icon'))).dy;
+        final cameraBottom =
+            tester.getBottomRight(find.byKey(const Key('chat_camera_icon'))).dy;
+
+        expect(sendButtonBottom, lessThan(bottomBarTop));
+        expect(sendButtonBottom, lessThan(fabTop));
+        expect(micBottom, lessThan(fabTop));
+        expect(cameraBottom, lessThan(fabTop));
+      },
+    );
+
+    testWidgets(
+      'MainShell hides BottomAppBar and FAB when keyboard viewInsets are open',
+      (tester) async {
+        final auth = AuthProvider(MockAuthService());
+        await auth.login(email: dummyUser.email, password: dummyUserPassword);
+        final chat = ChatProvider(
+          MockChatService(simulatedDelay: Duration.zero),
+        );
+        final dashboard = DashboardProvider(
+          MockDashboardService(simulatedDelay: Duration.zero),
+        );
+
+        Widget buildShellWithInsets(double bottomInset) {
+          return MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<ChatProvider>.value(value: chat),
+              ChangeNotifierProvider<DashboardProvider>.value(value: dashboard),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(800, 600),
+                  viewInsets: EdgeInsets.only(bottom: bottomInset),
+                ),
+                child: const MainShell(),
+              ),
+            ),
+          );
+        }
+
+        // Keyboard closed -> BottomAppBar and FAB are visible.
+        await tester.pumpWidget(buildShellWithInsets(0));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomAppBar), findsOneWidget);
+        expect(find.byKey(const Key('main_shell_fab')), findsOneWidget);
+
+        // Keyboard open -> BottomAppBar and FAB are hidden.
+        await tester.pumpWidget(buildShellWithInsets(300));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomAppBar), findsNothing);
+        expect(find.byKey(const Key('main_shell_fab')), findsNothing);
+      },
+    );
   });
 }

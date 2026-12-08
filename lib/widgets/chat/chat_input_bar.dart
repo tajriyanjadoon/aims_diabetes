@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../screens/vision_ai/vision_screen.dart';
 import 'chat_voice_bubble.dart';
 
 /// Docked chat composer bar matching Figma `02 · AI Chat` (`Input Bar`,
@@ -94,6 +95,7 @@ class ChatInputBar extends StatelessWidget {
             decoration: BoxDecoration(
               color: colors.bgSurfaceAlt,
               borderRadius: BorderRadius.circular(AppRadius.full),
+              border: Border.all(color: colors.borderSubtle, width: 1.5),
             ),
             child: Row(
               children: [
@@ -163,9 +165,11 @@ class ChatInputBar extends StatelessWidget {
       children: [
         Expanded(
           child: Container(
+            key: const Key('chat_input_pill'),
             decoration: BoxDecoration(
               color: colors.bgSurfaceAlt,
               borderRadius: BorderRadius.circular(AppRadius.full),
+              border: Border.all(color: colors.borderSubtle, width: 1.5),
             ),
             padding: const EdgeInsets.only(
               left: AppSpacing.md,
@@ -186,6 +190,7 @@ class ChatInputBar extends StatelessWidget {
                       color: colors.textPrimary,
                     ),
                     decoration: InputDecoration(
+                      filled: false,
                       hintText: 'Ask about diabetes…',
                       hintStyle: AppTextStyles.bodyDefault.copyWith(
                         color: colors.textTertiary,
@@ -202,12 +207,33 @@ class ChatInputBar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                // Camera icon stays decorative (Vision photo attach deferred).
-                Icon(
-                  Icons.camera_alt_outlined,
-                  key: const Key('chat_camera_icon'),
-                  size: 20,
-                  color: colors.textTertiary,
+                Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: isSending
+                        ? null
+                        : () {
+                            FocusScope.of(context).unfocus();
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const VisionScreen(),
+                              ),
+                            );
+                          },
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.camera_alt_outlined,
+                        key: const Key('chat_camera_icon'),
+                        size: 20,
+                        color: isSending
+                            ? colors.textTertiary.withValues(alpha: 0.4)
+                            : colors.textTertiary,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Material(

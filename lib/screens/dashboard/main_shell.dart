@@ -223,6 +223,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
       backgroundColor: colors.bgApp,
@@ -236,63 +237,67 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        key: const Key('main_shell_fab'),
-        onPressed: () => _showQuickAddSheet(context),
-        tooltip: 'Quick Add',
-        backgroundColor: colors.bgPrimary,
-        foregroundColor: colors.textOnPrimary,
-        elevation: 6,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded, size: 28),
-      ),
-      bottomNavigationBar: BottomAppBar(
-        color: colors.bgSurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 8,
-        shape: const CircularNotchedRectangle(),
-        notchMargin: AppSpacing.xs,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-        height: 68,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _NavTabItem(
-              key: const Key('nav_tab_home'),
-              icon: Icons.home_outlined,
-              activeIcon: Icons.home_rounded,
-              label: 'Home',
-              isSelected: _selectedIndex == 0,
-              onTap: () => _onTabSelected(0),
+      floatingActionButton: keyboardOpen
+          ? null
+          : FloatingActionButton(
+              key: const Key('main_shell_fab'),
+              onPressed: () => _showQuickAddSheet(context),
+              tooltip: 'Quick Add',
+              backgroundColor: colors.bgPrimary,
+              foregroundColor: colors.textOnPrimary,
+              elevation: 6,
+              shape: const CircleBorder(),
+              child: const Icon(Icons.add_rounded, size: 28),
             ),
-            _NavTabItem(
-              key: const Key('nav_tab_chat'),
-              icon: Icons.chat_bubble_outline_rounded,
-              activeIcon: Icons.chat_bubble_rounded,
-              label: 'Chat',
-              isSelected: _selectedIndex == 1,
-              onTap: () => _onTabSelected(1),
+      bottomNavigationBar: keyboardOpen
+          ? null
+          : BottomAppBar(
+              color: colors.bgSurface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 8,
+              shape: const CircularNotchedRectangle(),
+              notchMargin: AppSpacing.xs,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              height: 68,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _NavTabItem(
+                    key: const Key('nav_tab_home'),
+                    icon: Icons.home_outlined,
+                    activeIcon: Icons.home_rounded,
+                    label: 'Home',
+                    isSelected: _selectedIndex == 0,
+                    onTap: () => _onTabSelected(0),
+                  ),
+                  _NavTabItem(
+                    key: const Key('nav_tab_chat'),
+                    icon: Icons.chat_bubble_outline_rounded,
+                    activeIcon: Icons.chat_bubble_rounded,
+                    label: 'Chat',
+                    isSelected: _selectedIndex == 1,
+                    onTap: () => _onTabSelected(1),
+                  ),
+                  const SizedBox(width: AppSpacing.xxxl + AppSpacing.md),
+                  _NavTabItem(
+                    key: const Key('nav_tab_track'),
+                    icon: Icons.monitor_heart_outlined,
+                    activeIcon: Icons.monitor_heart_rounded,
+                    label: 'Track',
+                    isSelected: _selectedIndex == 2,
+                    onTap: () => _onTabSelected(2),
+                  ),
+                  _NavTabItem(
+                    key: const Key('nav_tab_profile'),
+                    icon: Icons.person_outline_rounded,
+                    activeIcon: Icons.person_rounded,
+                    label: 'Profile',
+                    isSelected: _selectedIndex == 3,
+                    onTap: () => _onTabSelected(3),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: AppSpacing.xxxl + AppSpacing.md),
-            _NavTabItem(
-              key: const Key('nav_tab_track'),
-              icon: Icons.monitor_heart_outlined,
-              activeIcon: Icons.monitor_heart_rounded,
-              label: 'Track',
-              isSelected: _selectedIndex == 2,
-              onTap: () => _onTabSelected(2),
-            ),
-            _NavTabItem(
-              key: const Key('nav_tab_profile'),
-              icon: Icons.person_outline_rounded,
-              activeIcon: Icons.person_rounded,
-              label: 'Profile',
-              isSelected: _selectedIndex == 3,
-              onTap: () => _onTabSelected(3),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

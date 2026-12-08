@@ -25,6 +25,14 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  /// Matches `MainShell`'s `BottomAppBar` height (`68`), the upward protrusion
+  /// of its center-docked 56×56 `FloatingActionButton` (`28`), and a small
+  /// breathing margin so [ChatInputBar] sits fully clear when the keyboard is
+  /// closed.
+  static const double _shellNavBarHeight = 68.0;
+  static const double _shellFabProtrusion = 28.0;
+  static const double _shellClearanceMargin = AppSpacing.xs;
+
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
@@ -232,8 +240,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
-    final bottomClearance =
-        keyboardOpen ? 0.0 : (AppSpacing.xl + AppSpacing.md + bottomSafe);
+    final bottomClearance = keyboardOpen
+        ? 0.0
+        : (_shellNavBarHeight +
+            _shellFabProtrusion +
+            _shellClearanceMargin +
+            bottomSafe);
 
     return Scaffold(
       backgroundColor: colors.bgApp,
