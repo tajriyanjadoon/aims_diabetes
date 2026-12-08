@@ -118,6 +118,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final chat = _watchChat(context);
     final messages = chat?.messages ?? const [];
     final isSending = chat?.isSending ?? false;
+    final isRecording = chat?.isRecording ?? false;
+    final recordingSeconds = chat?.recordingSeconds ?? 0;
     final errorMessage = chat?.errorMessage;
 
     if (messages.length != _lastMessageCount || isSending != _lastIsSending) {
@@ -213,6 +215,15 @@ class _ChatScreenState extends State<ChatScreen> {
               isSending: isSending,
               onSend: () => _sendText(_inputController.text),
               bottomClearance: bottomClearance,
+              isRecording: isRecording,
+              recordingSeconds: recordingSeconds,
+              onStartRecording: () {
+                FocusScope.of(context).unfocus();
+                _readChat()?.startRecording();
+              },
+              onStopAndSendRecording: () =>
+                  _readChat()?.stopAndSendRecording(),
+              onCancelRecording: () => _readChat()?.cancelRecording(),
             ),
           ],
         ),

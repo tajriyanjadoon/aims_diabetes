@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/chat_message_model.dart';
 import '../common/status_pill.dart';
+import 'chat_voice_bubble.dart';
 
 /// Renders a single chat message bubble matching Figma `02 · AI Chat`
 /// (node `21:82`).
@@ -27,15 +28,22 @@ class ChatMessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final timeLabel = _formatTime(message.timestamp);
+    if (message.isVoice) {
+      return ChatVoiceBubble(
+        message: message,
+        timeLabel: timeLabel,
+      );
+    }
     if (message.isUser) {
       return _UserBubble(
         text: message.text,
-        timeLabel: _formatTime(message.timestamp),
+        timeLabel: timeLabel,
       );
     }
     return _AssistantBubble(
       message: message,
-      timeLabel: _formatTime(message.timestamp),
+      timeLabel: timeLabel,
     );
   }
 }
