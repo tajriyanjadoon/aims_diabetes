@@ -6,6 +6,7 @@ import 'core/routes/auth_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/analytics_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/chat_history_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/exercise_provider.dart';
@@ -43,6 +44,7 @@ class MyApp extends StatelessWidget {
     this.mealProvider,
     this.settingsProvider,
     this.chatProvider,
+    this.chatHistoryProvider,
     this.riskProvider,
     this.notificationProvider,
     this.analyticsProvider,
@@ -78,6 +80,9 @@ class MyApp extends StatelessWidget {
 
   /// Optional [ChatProvider] instance for testing and custom injection.
   final ChatProvider? chatProvider;
+
+  /// Optional [ChatHistoryProvider] instance for testing and custom injection.
+  final ChatHistoryProvider? chatHistoryProvider;
 
   /// Optional [RiskProvider] instance for testing and custom injection.
   final RiskProvider? riskProvider;
@@ -172,6 +177,14 @@ class MyApp extends StatelessWidget {
         else
           ChangeNotifierProvider<ChatProvider>(
             create: (_) => ChatProvider(),
+          ),
+        if (chatHistoryProvider != null)
+          ChangeNotifierProvider<ChatHistoryProvider>.value(
+            value: chatHistoryProvider!,
+          )
+        else
+          ChangeNotifierProvider<ChatHistoryProvider>(
+            create: (_) => ChatHistoryProvider(),
           ),
         if (riskProvider != null)
           ChangeNotifierProvider<RiskProvider>.value(

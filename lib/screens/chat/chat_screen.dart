@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../models/chat_conversation_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/chat_history_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../widgets/chat/chat_input_bar.dart';
 import '../../widgets/chat/chat_message_bubble.dart';
 import '../../widgets/chat/chat_suggested_prompts.dart';
 import '../../widgets/chat/chat_typing_indicator.dart';
+import '../../widgets/chat/new_chat_sheet.dart';
 
 /// AI Chat root tab screen matching Figma `02 · AI Chat` (node `21:54`).
 ///
@@ -27,6 +30,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   int _lastMessageCount = 0;
   bool _lastIsSending = false;
+  String? _draftConversationId;
 
   @override
   void initState() {
@@ -69,6 +73,14 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  ChatHistoryProvider? _readHistory() {
+    try {
+      return context.read<ChatHistoryProvider>();
+    } on ProviderNotFoundException catch (_) {
+      return null;
+    }
+  }
+
   String? _readUserName() {
     try {
       return context.read<AuthProvider>().currentUser?.name;
@@ -93,6 +105,77 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  ChatConversationCategory _inferCategory(String text) {
+    final lower = text.toLowerCase();
+    if (lower.contains('metformin') ||
+        lower.contains('medication') ||
+        lower.contains('insulin') ||
+        lower.contains('pill') ||
+        lower.contains('dose')) {
+      return ChatConversationCategory.medication;
+    }
+    if (lower.contains('glucose') ||
+        lower.contains('sugar') ||
+        lower.contains('reading') ||
+        lower.contains('a1c')) {
+      return ChatConversationCategory.glucose;
+    }
+    if (lower.contains('walk') ||
+        lower.contains('exercise') ||
+        lower.contains('workout') ||
+        lower.contains('run')) {
+      return ChatConversationCategory.exercise;
+    }
+    if (lower.contains('meal') ||
+        lower.contains('salad') ||
+        lower.contains('carb') ||
+        lower.contains('scan')) {
+      return ChatConversationCategory.mealScan;
+    }
+    return ChatConversationCategory.general;
+  }
+
+  Future<void> _upsertActiveConversation(ChatProvider chat) async {
+    final history = _readHistory();
+    if (history == null) return;
+
+    final messages = chat.messages.toList(growable: false);
+    final userMessages = messages.where((m) => m.isUser);
+    if (userMessages.isEmpty) return;
+
+    final convId = chat.activeConversationId ??
+        (_draftConversationId ??=
+            'conv_${DateTime.now().millisecondsSinceEpoch}');
+
+    final existing = history.conversations.where((c) => c.id == convId);
+    final firstUser = userMessages.first;
+    final rawTitle = firstUser.isVoice || firstUser.text.trim().isEmpty
+        ? 'Voice conversation'
+        : firstUser.text.trim();
+    final derivedTitle = rawTitle.length > 44
+        ? '${rawTitle.substring(0, 44).trimRight()}…'
+        : rawTitle;
+
+    final latest = messages.last;
+    final rawPreview = (latest.transcript ?? latest.text).trim();
+    final preview = rawPreview.isEmpty ? 'Voice message' : rawPreview;
+
+    final category = existing.isNotEmpty
+        ? existing.first.category
+        : _inferCategory(rawTitle);
+
+    await history.upsertConversation(
+      ChatConversation(
+        id: convId,
+        title: existing.isNotEmpty ? existing.first.title : derivedTitle,
+        preview: preview,
+        category: category,
+        updatedAt: DateTime.now(),
+        messages: messages,
+      ),
+    );
+  }
+
   Future<void> _sendText(String text) async {
     final chat = _readChat();
     if (chat == null) return;
@@ -101,15 +184,31 @@ class _ChatScreenState extends State<ChatScreen> {
 
     _inputController.clear();
     FocusScope.of(context).unfocus();
-    await chat.sendMessage(trimmed);
+    final ok = await chat.sendMessage(trimmed);
+    if (ok && mounted) {
+      await _upsertActiveConversation(chat);
+    }
+  }
+
+  Future<void> _stopAndSendVoice() async {
+    final chat = _readChat();
+    if (chat == null) return;
+    final ok = await chat.stopAndSendRecording();
+    if (ok && mounted) {
+      await _upsertActiveConversation(chat);
+    }
   }
 
   void _onNewChat() {
-    final chat = _readChat();
-    if (chat == null) return;
-    _inputController.clear();
-    chat.startNewChat(userName: _readUserName());
-    _scrollToBottom(animate: false);
+    showNewChatSheet(
+      context,
+      userName: _readUserName(),
+      onStartedNewChat: () {
+        _inputController.clear();
+        _draftConversationId = null;
+        _scrollToBottom(animate: false);
+      },
+    );
   }
 
   @override
@@ -221,8 +320,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 FocusScope.of(context).unfocus();
                 _readChat()?.startRecording();
               },
-              onStopAndSendRecording: () =>
-                  _readChat()?.stopAndSendRecording(),
+              onStopAndSendRecording: _stopAndSendVoice,
               onCancelRecording: () => _readChat()?.cancelRecording(),
             ),
           ],

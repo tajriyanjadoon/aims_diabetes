@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import '../core/network/api_exception.dart';
+import '../models/chat_conversation_model.dart';
 import '../models/chat_message_model.dart';
 import '../services/chat_service.dart';
 import '../services/mock_chat_service.dart';
@@ -33,6 +34,7 @@ class ChatProvider extends ChangeNotifier {
   VoiceService get _voice => _voiceService ??= DeviceVoiceService();
 
   final List<ChatMessage> _messages = <ChatMessage>[];
+  String? _activeConversationId;
   bool _isSending = false;
   String? _errorMessage;
   bool _hasLoaded = false;
@@ -52,6 +54,10 @@ class ChatProvider extends ChangeNotifier {
 
   UnmodifiableListView<ChatMessage> get messages =>
       UnmodifiableListView<ChatMessage>(_messages);
+
+  /// Identifier of the saved [ChatConversation] currently loaded, or `null`
+  /// when viewing a brand-new unsaved thread.
+  String? get activeConversationId => _activeConversationId;
 
   bool get isSending => _isSending;
   String? get errorMessage => _errorMessage;
@@ -346,12 +352,30 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  /// Loads a saved [conversation] into the active thread.
+  ///
+  /// Stops any active voice playback or recording first, replaces [_messages]
+  /// with [conversation.messages], records [activeConversationId], and marks
+  /// the thread as loaded.
+  void loadConversation(ChatConversation conversation) {
+    _cleanupVoiceResources();
+    _messages
+      ..clear()
+      ..addAll(conversation.messages);
+    _activeConversationId = conversation.id;
+    _hasLoaded = true;
+    _isSending = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   /// Resets the conversation to a fresh welcome message (e.g. header `+`).
   void startNewChat({String? userName}) {
     _cleanupVoiceResources();
     _messages
       ..clear()
       ..addAll(_service.initialMessages(userName: userName));
+    _activeConversationId = null;
     _hasLoaded = true;
     _isSending = false;
     _errorMessage = null;
@@ -362,6 +386,7 @@ class ChatProvider extends ChangeNotifier {
   void clear() {
     _cleanupVoiceResources();
     _messages.clear();
+    _activeConversationId = null;
     _hasLoaded = false;
     _isSending = false;
     _errorMessage = null;

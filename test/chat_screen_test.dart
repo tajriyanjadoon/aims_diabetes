@@ -174,7 +174,7 @@ void main() {
       expect(find.text('Here is your glucose tip.'), findsOneWidget);
     });
 
-    testWidgets('header + button resets thread back to welcome and suggested chips', (tester) async {
+    testWidgets('header + button opens NewChatSheet and "New chat" resets thread', (tester) async {
       final auth = AuthProvider(MockAuthService());
       await auth.login(email: dummyUser.email, password: dummyUserPassword);
       final chat = ChatProvider(
@@ -190,8 +190,11 @@ void main() {
       expect(chat.messages, hasLength(3));
 
       await tester.tap(find.byKey(const Key('chat_new_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('new_chat_sheet')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('new_chat_option_text')));
+      await tester.pumpAndSettle();
 
       expect(chat.messages, hasLength(1));
       expect(find.byKey(const Key('chat_suggested_prompts')), findsOneWidget);

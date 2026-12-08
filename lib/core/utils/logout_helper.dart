@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/analytics_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/chat_history_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/exercise_provider.dart';
@@ -60,6 +61,11 @@ Future<void> performLogout(BuildContext context) {
     context.read<ChatProvider>().clear();
   } on ProviderNotFoundException catch (_) {
     // Allows isolated widget tests to run without ChatProvider.
+  }
+  try {
+    context.read<ChatHistoryProvider>().clear();
+  } on ProviderNotFoundException catch (_) {
+    // Allows isolated widget tests to run without ChatHistoryProvider.
   }
   try {
     context.read<RiskProvider>().clear();
