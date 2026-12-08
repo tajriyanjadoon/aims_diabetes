@@ -10,4 +10,11 @@ abstract class ChatService {
 
   /// Sends a user prompt [text] and returns the assistant's reply.
   Future<ChatMessage> sendMessage(String text);
+
+  /// Sends a recorded user voice clip and returns the assistant's voice reply
+  /// (with bundled audio and transcript in mock mode).
+  Future<ChatMessage> sendVoiceMessage({
+    required String audioPath,
+    required int durationSeconds,
+  });
 }

@@ -34,6 +34,15 @@ class _DelayedChatService implements ChatService {
     sendCalls++;
     return completer.future;
   }
+
+  @override
+  Future<ChatMessage> sendVoiceMessage({
+    required String audioPath,
+    required int durationSeconds,
+  }) {
+    sendCalls++;
+    return completer.future;
+  }
 }
 
 void main() {

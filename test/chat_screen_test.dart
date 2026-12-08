@@ -36,6 +36,13 @@ class _CompleterChatService implements ChatService {
 
   @override
   Future<ChatMessage> sendMessage(String text) => completer.future;
+
+  @override
+  Future<ChatMessage> sendVoiceMessage({
+    required String audioPath,
+    required int durationSeconds,
+  }) =>
+      completer.future;
 }
 
 Widget _wrapChat({

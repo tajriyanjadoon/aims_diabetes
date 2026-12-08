@@ -10,6 +10,21 @@ enum ChatRole {
   String toJson() => name;
 }
 
+/// Content kind of a [ChatMessage].
+enum ChatMessageKind {
+  text,
+  voice;
+
+  static ChatMessageKind fromJson(String? value) {
+    if (value != null && value.toLowerCase() == 'voice') {
+      return ChatMessageKind.voice;
+    }
+    return ChatMessageKind.text;
+  }
+
+  String toJson() => name;
+}
+
 /// A mock verified clinical source citation shown under an assistant reply
 /// (`VERIFIED SOURCES` card in Figma `02 · AI Chat`).
 class ChatSource {
@@ -109,6 +124,11 @@ class ChatMessage {
     required this.role,
     required this.text,
     required this.timestamp,
+    this.kind = ChatMessageKind.text,
+    this.audioPath,
+    this.isAssetAudio = false,
+    this.durationSeconds,
+    this.transcript,
     this.sources,
     this.externalRefs,
   });
@@ -117,11 +137,17 @@ class ChatMessage {
   final ChatRole role;
   final String text;
   final DateTime timestamp;
+  final ChatMessageKind kind;
+  final String? audioPath;
+  final bool isAssetAudio;
+  final int? durationSeconds;
+  final String? transcript;
   final List<ChatSource>? sources;
   final ChatExternalRefs? externalRefs;
 
   bool get isUser => role == ChatRole.user;
   bool get isAssistant => role == ChatRole.assistant;
+  bool get isVoice => kind == ChatMessageKind.voice;
   bool get hasSources => sources != null && sources!.isNotEmpty;
 
   ChatMessage copyWith({
@@ -129,6 +155,11 @@ class ChatMessage {
     ChatRole? role,
     String? text,
     DateTime? timestamp,
+    ChatMessageKind? kind,
+    String? audioPath,
+    bool? isAssetAudio,
+    int? durationSeconds,
+    String? transcript,
     List<ChatSource>? sources,
     ChatExternalRefs? externalRefs,
   }) {
@@ -137,6 +168,11 @@ class ChatMessage {
       role: role ?? this.role,
       text: text ?? this.text,
       timestamp: timestamp ?? this.timestamp,
+      kind: kind ?? this.kind,
+      audioPath: audioPath ?? this.audioPath,
+      isAssetAudio: isAssetAudio ?? this.isAssetAudio,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      transcript: transcript ?? this.transcript,
       sources: sources ?? this.sources,
       externalRefs: externalRefs ?? this.externalRefs,
     );
@@ -148,8 +184,13 @@ class ChatMessage {
     return ChatMessage(
       id: json['id'] as String,
       role: ChatRole.fromJson(json['role'] as String),
-      text: json['text'] as String,
+      text: (json['text'] as String?) ?? '',
       timestamp: DateTime.parse(json['timestamp'] as String),
+      kind: ChatMessageKind.fromJson(json['kind'] as String?),
+      audioPath: json['audio_path'] as String?,
+      isAssetAudio: (json['is_asset_audio'] as bool?) ?? false,
+      durationSeconds: (json['duration_seconds'] as num?)?.toInt(),
+      transcript: json['transcript'] as String?,
       sources: rawSources
           ?.map((e) => ChatSource.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -163,6 +204,11 @@ class ChatMessage {
         'role': role.toJson(),
         'text': text,
         'timestamp': timestamp.toIso8601String(),
+        if (kind != ChatMessageKind.text) 'kind': kind.toJson(),
+        if (audioPath != null) 'audio_path': audioPath,
+        if (isAssetAudio) 'is_asset_audio': isAssetAudio,
+        if (durationSeconds != null) 'duration_seconds': durationSeconds,
+        if (transcript != null) 'transcript': transcript,
         if (sources != null)
           'sources': sources!.map((s) => s.toJson()).toList(),
         if (externalRefs != null) 'external_refs': externalRefs!.toJson(),
