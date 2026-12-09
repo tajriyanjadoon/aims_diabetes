@@ -86,6 +86,39 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
+    testWidgets('composer text field is multiline and grows from 1 to 5 lines then scrolls', (tester) async {
+      final chat = ChatProvider(
+        MockChatService(simulatedDelay: Duration.zero),
+      );
+
+      await tester.pumpWidget(_wrapChat(chat: chat));
+      await tester.pump();
+
+      final fieldFinder = find.byKey(const Key('chat_input_field'));
+      final textField = tester.widget<TextField>(fieldFinder);
+      expect(textField.minLines, 1);
+      expect(textField.maxLines, 5);
+      expect(textField.keyboardType, TextInputType.multiline);
+      expect(textField.textCapitalization, TextCapitalization.sentences);
+
+      final oneLineHeight = tester.getSize(fieldFinder).height;
+
+      await tester.enterText(fieldFinder, 'a\nb\nc');
+      await tester.pump();
+      final threeLineHeight = tester.getSize(fieldFinder).height;
+      expect(threeLineHeight, greaterThan(oneLineHeight));
+
+      await tester.enterText(fieldFinder, 'a\nb\nc\nd\ne');
+      await tester.pump();
+      final fiveLineHeight = tester.getSize(fieldFinder).height;
+      expect(fiveLineHeight, greaterThan(threeLineHeight));
+
+      // Beyond 5 lines the field stops growing and scrolls internally.
+      await tester.enterText(fieldFinder, 'a\nb\nc\nd\ne\nf\ng\nh');
+      await tester.pump();
+      expect(tester.getSize(fieldFinder).height, fiveLineHeight);
+    });
+
     testWidgets('tapping camera icon in ChatInputBar pushes VisionScreen', (tester) async {
       final chat = ChatProvider(
         MockChatService(simulatedDelay: Duration.zero),

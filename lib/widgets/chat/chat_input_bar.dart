@@ -4,13 +4,13 @@ import '../../core/theme/app_theme.dart';
 import '../../screens/vision_ai/vision_screen.dart';
 import 'chat_voice_bubble.dart';
 
-/// Docked chat composer bar matching Figma `02 · AI Chat` (`Input Bar`,
-/// node `21:147`) and `02c · Chat — Vision & Voice` (`125:558`).
+/// Docked ChatGPT-style chat composer.
 ///
-/// Contains a pill `bgSurfaceAlt` input field, a decorative camera icon, an
-/// interactive mic icon that switches the bar into an inline voice-recording
-/// bar (pulsing dot, live timer, cancel & send), and a 46×46 circular
-/// `bgPrimary` send button.
+/// Vertical layout inside one bordered rounded container: a multiline text
+/// field (1–5 lines, then scrolls internally) on top and an action row below
+/// with the camera (opens `VisionScreen`), mic (starts voice recording), and
+/// the purple circular send button. While [isRecording], the composer swaps to
+/// an inline recording bar (pulsing dot, live timer, cancel & stop-and-send).
 class ChatInputBar extends StatelessWidget {
   const ChatInputBar({
     super.key,
@@ -25,6 +25,9 @@ class ChatInputBar extends StatelessWidget {
     this.onStopAndSendRecording,
     this.onCancelRecording,
   });
+
+  /// Maximum visible lines before the text field scrolls internally.
+  static const int maxInputLines = 5;
 
   final TextEditingController controller;
   final bool canSend;
@@ -54,9 +57,14 @@ class ChatInputBar extends StatelessWidget {
           top: BorderSide(color: colors.borderSubtle),
         ),
       ),
-      child: isRecording
-          ? _buildRecordingBar(context)
-          : _buildComposerBar(context),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        alignment: Alignment.bottomCenter,
+        child: isRecording
+            ? _buildRecordingBar(context)
+            : _buildComposer(context),
+      ),
     );
   }
 
@@ -157,144 +165,146 @@ class ChatInputBar extends StatelessWidget {
     );
   }
 
-  Widget _buildComposerBar(BuildContext context) {
+  Widget _buildActionIcon({
+    required BuildContext context,
+    required Key iconKey,
+    required IconData icon,
+    required VoidCallback? onTap,
+  }) {
+    final colors = context.appColors;
+    return Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          child: Icon(
+            icon,
+            key: iconKey,
+            size: 22,
+            color: onTap == null
+                ? colors.textTertiary.withValues(alpha: 0.4)
+                : colors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposer(BuildContext context) {
     final colors = context.appColors;
     final enabled = canSend && !isSending;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            key: const Key('chat_input_pill'),
-            decoration: BoxDecoration(
-              color: colors.bgSurfaceAlt,
-              borderRadius: BorderRadius.circular(AppRadius.full),
-              border: Border.all(color: colors.borderSubtle, width: 1.5),
+    return Container(
+      key: const Key('chat_input_pill'),
+      decoration: BoxDecoration(
+        color: colors.bgSurfaceAlt,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: colors.borderSubtle, width: 1.5),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.xs + 2,
+        AppSpacing.xs + 2,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('chat_input_field'),
+            controller: controller,
+            enabled: !isSending,
+            minLines: 1,
+            maxLines: maxInputLines,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.newline,
+            style: AppTextStyles.bodyDefault.copyWith(
+              color: colors.textPrimary,
             ),
-            padding: const EdgeInsets.only(
-              left: AppSpacing.md,
-              right: AppSpacing.sm,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('chat_input_field'),
-                    controller: controller,
-                    enabled: !isSending,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) {
-                      if (enabled) onSend();
-                    },
-                    style: AppTextStyles.bodyDefault.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      filled: false,
-                      hintText: 'Ask about diabetes…',
-                      hintStyle: AppTextStyles.bodyDefault.copyWith(
-                        color: colors.textTertiary,
-                      ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.sm,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: isSending
-                        ? null
-                        : () {
-                            FocusScope.of(context).unfocus();
-                            Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const VisionScreen(),
-                              ),
-                            );
-                          },
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.camera_alt_outlined,
-                        key: const Key('chat_camera_icon'),
-                        size: 20,
-                        color: isSending
-                            ? colors.textTertiary.withValues(alpha: 0.4)
-                            : colors.textTertiary,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: isSending ? null : onStartRecording,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.mic_none_rounded,
-                        key: const Key('chat_mic_icon'),
-                        size: 20,
-                        color: isSending
-                            ? colors.textTertiary.withValues(alpha: 0.4)
-                            : colors.textTertiary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm - 2),
-        Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: enabled
-                ? colors.bgPrimary
-                : colors.bgPrimary.withValues(alpha: 0.4),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: colors.bgPrimary.withValues(alpha: 0.35),
-                      blurRadius: 22,
-                      spreadRadius: -6,
-                      offset: const Offset(0, 10),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            child: InkWell(
-              key: const Key('chat_send_button'),
-              customBorder: const CircleBorder(),
-              onTap: enabled ? onSend : null,
-              child: Icon(
-                Icons.send_rounded,
-                size: 20,
-                color: colors.textOnPrimary,
+            decoration: InputDecoration(
+              filled: false,
+              hintText: 'Message AIMSD…',
+              hintStyle: AppTextStyles.bodyDefault.copyWith(
+                color: colors.textTertiary,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.sm,
               ),
             ),
           ),
-        ),
-      ],
+          Row(
+            children: [
+              _buildActionIcon(
+                context: context,
+                iconKey: const Key('chat_camera_icon'),
+                icon: Icons.camera_alt_outlined,
+                onTap: isSending
+                    ? null
+                    : () {
+                        FocusScope.of(context).unfocus();
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const VisionScreen(),
+                          ),
+                        );
+                      },
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              _buildActionIcon(
+                context: context,
+                iconKey: const Key('chat_mic_icon'),
+                icon: Icons.mic_none_rounded,
+                onTap: isSending ? null : onStartRecording,
+              ),
+              const Spacer(),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: enabled
+                      ? colors.bgPrimary
+                      : colors.bgPrimary.withValues(alpha: 0.4),
+                  boxShadow: enabled
+                      ? [
+                          BoxShadow(
+                            color: colors.bgPrimary.withValues(alpha: 0.35),
+                            blurRadius: 22,
+                            spreadRadius: -6,
+                            offset: const Offset(0, 10),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    key: const Key('chat_send_button'),
+                    customBorder: const CircleBorder(),
+                    onTap: enabled ? onSend : null,
+                    child: Icon(
+                      Icons.send_rounded,
+                      size: 20,
+                      color: colors.textOnPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

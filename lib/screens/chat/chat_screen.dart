@@ -238,7 +238,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final showSuggestions =
         messages.length == 1 && messages.first.isAssistant && !isSending;
 
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // MainShell's Scaffold is the only one that resizes for the keyboard
+    // (this screen's Scaffold has resizeToAvoidBottomInset: false). The shell
+    // may consume the inset from MediaQuery, so also consult the raw view
+    // insets to detect an open keyboard reliably.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0 ||
+        View.of(context).viewInsets.bottom > 0;
     final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
     final bottomClearance = keyboardOpen
         ? 0.0
@@ -249,6 +254,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
     return Scaffold(
       backgroundColor: colors.bgApp,
+      // Apply the keyboard inset exactly once: only MainShell's Scaffold
+      // resizes; this nested Scaffold must not resize again.
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
         child: Column(
