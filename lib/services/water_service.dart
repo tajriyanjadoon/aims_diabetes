@@ -9,6 +9,9 @@ abstract class WaterService {
   /// Fetches today's water intake logs, ordered newest-first.
   Future<List<WaterLog>> getTodayLogs();
 
+  /// Fetches recent water intake logs (including prior days), ordered newest-first.
+  Future<List<WaterLog>> getRecentLogs();
+
   /// Logs a new water intake entry in milliliters (defaults [recordedAt] to now).
   Future<WaterLog> addWater({
     required int amountMl,

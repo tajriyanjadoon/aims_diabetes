@@ -9,6 +9,9 @@ abstract class MealService {
   /// Fetches today's logged meals, ordered chronologically.
   Future<List<MealLog>> getTodayMeals();
 
+  /// Fetches recent logged meals across multiple days, ordered newest-first.
+  Future<List<MealLog>> getRecentMeals();
+
   /// Logs a new meal entry (defaults [loggedAt] to now).
   Future<MealLog> addMeal({
     required String mealType,

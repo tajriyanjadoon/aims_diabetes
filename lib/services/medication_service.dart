@@ -12,6 +12,10 @@ abstract class MedicationService {
   /// Fetches today's scheduled dose instances, ordered chronologically.
   Future<List<MedicationDose>> getTodayDoses();
 
+  /// Fetches recent scheduled dose instances across available days, ordered
+  /// newest-first by [MedicationDose.scheduledAt].
+  Future<List<MedicationDose>> getRecentDoses();
+
   /// Flips [MedicationDose.isTaken] for [doseId] and sets or clears `takenAt`.
   Future<MedicationDose> toggleDoseTaken(int doseId);
 

@@ -23,6 +23,9 @@ class _CountingWaterService implements WaterService {
   }
 
   @override
+  Future<List<WaterLog>> getRecentLogs() => _delegate.getRecentLogs();
+
+  @override
   Future<WaterLog> addWater({required int amountMl, DateTime? recordedAt}) {
     return _delegate.addWater(amountMl: amountMl, recordedAt: recordedAt);
   }

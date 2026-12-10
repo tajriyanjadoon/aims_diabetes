@@ -21,6 +21,7 @@ class WaterProvider extends ChangeNotifier {
   bool _isSaving = false;
   String? _errorMessage;
   List<WaterLog> _todayLogs = const [];
+  List<WaterLog> _recentLogs = const [];
   WaterDailySummary _summary = const WaterDailySummary.empty();
   bool _hasLoaded = false;
 
@@ -37,6 +38,9 @@ class WaterProvider extends ChangeNotifier {
 
   /// Unmodifiable list of today's water logs ordered newest-first.
   List<WaterLog> get todayLogs => List<WaterLog>.unmodifiable(_todayLogs);
+
+  /// Unmodifiable list of recent water logs (including prior days) ordered newest-first.
+  List<WaterLog> get recentLogs => List<WaterLog>.unmodifiable(_recentLogs);
 
   /// Aggregated daily hydration summary for today.
   WaterDailySummary get summary => _summary;
@@ -69,6 +73,7 @@ class WaterProvider extends ChangeNotifier {
 
     try {
       _todayLogs = await _service.getTodayLogs();
+      _recentLogs = await _service.getRecentLogs();
       _summary = await _service.getDailySummary();
       _hasLoaded = true;
     } catch (e) {
@@ -98,6 +103,7 @@ class WaterProvider extends ChangeNotifier {
         recordedAt: recordedAt,
       );
       _todayLogs = await _service.getTodayLogs();
+      _recentLogs = await _service.getRecentLogs();
       _summary = await _service.getDailySummary();
       _hasLoaded = true;
       return true;
@@ -123,6 +129,7 @@ class WaterProvider extends ChangeNotifier {
     try {
       await _service.deleteWater(id);
       _todayLogs = await _service.getTodayLogs();
+      _recentLogs = await _service.getRecentLogs();
       _summary = await _service.getDailySummary();
       return true;
     } catch (e) {
@@ -140,6 +147,7 @@ class WaterProvider extends ChangeNotifier {
     _isSaving = false;
     _errorMessage = null;
     _todayLogs = const [];
+    _recentLogs = const [];
     _summary = const WaterDailySummary.empty();
     _hasLoaded = false;
     notifyListeners();

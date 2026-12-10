@@ -21,6 +21,7 @@ class MealProvider extends ChangeNotifier {
   bool _isSaving = false;
   String? _errorMessage;
   List<MealLog> _todayMeals = const [];
+  List<MealLog> _recentMeals = const [];
   MealDailySummary _summary = const MealDailySummary.empty();
   bool _hasLoaded = false;
 
@@ -37,6 +38,10 @@ class MealProvider extends ChangeNotifier {
 
   /// Unmodifiable list of today's meals ordered chronologically.
   List<MealLog> get todayMeals => List<MealLog>.unmodifiable(_todayMeals);
+
+  /// Unmodifiable list of recent meals across available days, ordered
+  /// newest-first.
+  List<MealLog> get recentMeals => List<MealLog>.unmodifiable(_recentMeals);
 
   /// Aggregated today nutrition totals and macro progress.
   MealDailySummary get summary => _summary;
@@ -87,6 +92,7 @@ class MealProvider extends ChangeNotifier {
 
     try {
       _todayMeals = await _service.getTodayMeals();
+      _recentMeals = await _service.getRecentMeals();
       _summary = await _service.getDailySummary();
       _hasLoaded = true;
     } catch (e) {
@@ -128,6 +134,7 @@ class MealProvider extends ChangeNotifier {
         notes: notes,
       );
       _todayMeals = await _service.getTodayMeals();
+      _recentMeals = await _service.getRecentMeals();
       _summary = await _service.getDailySummary();
       _hasLoaded = true;
       return true;
@@ -153,6 +160,7 @@ class MealProvider extends ChangeNotifier {
     try {
       await _service.deleteMeal(id);
       _todayMeals = await _service.getTodayMeals();
+      _recentMeals = await _service.getRecentMeals();
       _summary = await _service.getDailySummary();
       return true;
     } catch (e) {
@@ -170,6 +178,7 @@ class MealProvider extends ChangeNotifier {
     _isSaving = false;
     _errorMessage = null;
     _todayMeals = const [];
+    _recentMeals = const [];
     _summary = const MealDailySummary.empty();
     _hasLoaded = false;
     notifyListeners();

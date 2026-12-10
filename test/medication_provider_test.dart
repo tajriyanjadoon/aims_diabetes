@@ -21,6 +21,9 @@ class _CountingMedicationService implements MedicationService {
   Future<List<MedicationDose>> getTodayDoses() => _inner.getTodayDoses();
 
   @override
+  Future<List<MedicationDose>> getRecentDoses() => _inner.getRecentDoses();
+
+  @override
   Future<MedicationDose> toggleDoseTaken(int doseId) =>
       _inner.toggleDoseTaken(doseId);
 

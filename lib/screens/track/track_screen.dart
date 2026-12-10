@@ -27,25 +27,87 @@ import '../water/water_screen.dart';
 /// Aggregates the five existing tracking providers (`GlucoseProvider`,
 /// `MealProvider`, `MedicationProvider`, `WaterProvider`, `ExerciseProvider`)
 /// with no new models/services/providers:
-/// - Informational Mon–Sun week strip with today highlighted.
+/// - Selectable Mon–Sun week strip highlighting the selected day and today.
 /// - 5-tile "Log an entry" quick-action row opening each module's log/add flow.
-/// - Unified newest-first "Today's log" timeline merging today's entries from
-///   all five modules, where each row opens its module's view screen.
+/// - Unified newest-first daily log timeline filtered by the selected local
+///   day across all five modules, where each row opens its module's view screen.
 class TrackScreen extends StatefulWidget {
-  const TrackScreen({super.key});
+  const TrackScreen({
+    super.key,
+    this.referenceDate,
+  });
+
+  /// Optional reference date for deterministic testing; defaults to `DateTime.now()`.
+  final DateTime? referenceDate;
 
   @override
   State<TrackScreen> createState() => _TrackScreenState();
 }
 
 class _TrackScreenState extends State<TrackScreen> {
+  static const List<String> _shortWeekdays = <String>[
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
+
+  static const List<String> _shortMonths = <String>[
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  late DateTime _selectedDay;
+
+  DateTime get _today {
+    final now = (widget.referenceDate ?? DateTime.now()).toLocal();
+    return DateTime(now.year, now.month, now.day);
+  }
+
   @override
   void initState() {
     super.initState();
+    _selectedDay = _today;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _loadAll(refresh: false);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant TrackScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.referenceDate != oldWidget.referenceDate) {
+      _selectedDay = _today;
+    }
+  }
+
+  void _selectDay(DateTime day) {
+    final normalized = DateTime(day.year, day.month, day.day);
+    if (normalized.isAfter(_today)) return;
+    if (normalized == _selectedDay) return;
+    setState(() {
+      _selectedDay = normalized;
+    });
+  }
+
+  static String _formatShortDate(DateTime day) {
+    final weekday = _shortWeekdays[day.weekday - 1];
+    final month = _shortMonths[day.month - 1];
+    return '$weekday, $month ${day.day}';
   }
 
   void _loadAll({required bool refresh}) {
@@ -136,19 +198,19 @@ class _TrackScreenState extends State<TrackScreen> {
   List<_TrackLogEntry> _buildMergedEntries({
     required BuildContext context,
     required AppThemeColors colors,
+    required DateTime selectedDay,
     required GlucoseProvider? glucoseProvider,
     required MealProvider? mealProvider,
     required MedicationProvider? medicationProvider,
     required WaterProvider? waterProvider,
     required ExerciseProvider? exerciseProvider,
   }) {
-    final now = DateTime.now().toLocal();
     final entries = <_TrackLogEntry>[];
 
-    // 1) Glucose (today's readings only)
+    // 1) Glucose (multi-day readings filtered to selectedDay)
     if (glucoseProvider != null) {
       for (final reading in glucoseProvider.readings) {
-        if (!_isSameLocalDay(reading.recordedAt, now)) continue;
+        if (!_isSameLocalDay(reading.recordedAt, selectedDay)) continue;
         entries.add(
           _TrackLogEntry(
             keyId: 'glucose_${reading.id}',
@@ -168,9 +230,10 @@ class _TrackScreenState extends State<TrackScreen> {
       }
     }
 
-    // 2) Meals (today's meals)
+    // 2) Meals (multi-day meals filtered to selectedDay)
     if (mealProvider != null) {
-      for (final meal in mealProvider.todayMeals) {
+      for (final meal in mealProvider.recentMeals) {
+        if (!_isSameLocalDay(meal.loggedAt, selectedDay)) continue;
         entries.add(
           _TrackLogEntry(
             keyId: 'meal_${meal.id}',
@@ -190,10 +253,11 @@ class _TrackScreenState extends State<TrackScreen> {
       }
     }
 
-    // 3) Medication (today's TAKEN doses only, using scheduled time)
+    // 3) Medication (multi-day TAKEN doses filtered to selectedDay by scheduledAt)
     if (medicationProvider != null) {
-      for (final dose in medicationProvider.todayDoses) {
+      for (final dose in medicationProvider.recentDoses) {
         if (!dose.isTaken) continue;
+        if (!_isSameLocalDay(dose.scheduledAt, selectedDay)) continue;
         entries.add(
           _TrackLogEntry(
             keyId: 'medication_${dose.id}',
@@ -213,9 +277,10 @@ class _TrackScreenState extends State<TrackScreen> {
       }
     }
 
-    // 4) Water (today's logs)
+    // 4) Water (multi-day logs filtered to selectedDay)
     if (waterProvider != null) {
-      for (final log in waterProvider.todayLogs) {
+      for (final log in waterProvider.recentLogs) {
+        if (!_isSameLocalDay(log.recordedAt, selectedDay)) continue;
         entries.add(
           _TrackLogEntry(
             keyId: 'water_${log.id}',
@@ -235,9 +300,10 @@ class _TrackScreenState extends State<TrackScreen> {
       }
     }
 
-    // 5) Exercise (today's workouts)
+    // 5) Exercise (multi-day workouts filtered to selectedDay)
     if (exerciseProvider != null) {
-      for (final log in exerciseProvider.todayLogs) {
+      for (final log in exerciseProvider.recentLogs) {
+        if (!_isSameLocalDay(log.performedAt, selectedDay)) continue;
         entries.add(
           _TrackLogEntry(
             keyId: 'exercise_${log.id}',
@@ -300,9 +366,31 @@ class _TrackScreenState extends State<TrackScreen> {
       exerciseProvider = null;
     }
 
+    final today = _today;
+    final yesterday = today.subtract(const Duration(days: 1));
+    final isSelectedToday = _selectedDay == today;
+    final isSelectedYesterday = _selectedDay == yesterday;
+
+    final pillLabel = isSelectedToday
+        ? 'Today'
+        : isSelectedYesterday
+            ? 'Yesterday'
+            : _formatShortDate(_selectedDay);
+
+    final sectionTitle = isSelectedToday
+        ? "Today's log"
+        : isSelectedYesterday
+            ? "Yesterday's log"
+            : '${_formatShortDate(_selectedDay)} log';
+
+    final emptyCopy = isSelectedToday
+        ? 'No entries logged yet today.'
+        : 'No entries logged for this day.';
+
     final entries = _buildMergedEntries(
       context: context,
       colors: colors,
+      selectedDay: _selectedDay,
       glucoseProvider: glucoseProvider,
       mealProvider: mealProvider,
       medicationProvider: medicationProvider,
@@ -333,7 +421,10 @@ class _TrackScreenState extends State<TrackScreen> {
       bottom: false,
       child: Column(
         children: [
-          const _TrackAppBar(),
+          _TrackAppBar(
+            pillLabel: pillLabel,
+            onPillTap: isSelectedToday ? null : () => _selectDay(today),
+          ),
           Expanded(
             child: showSkeleton
                 ? const SkeletonLoader(
@@ -354,7 +445,11 @@ class _TrackScreenState extends State<TrackScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const TrackWeekStrip(),
+                          TrackWeekStrip(
+                            referenceDate: widget.referenceDate,
+                            selectedDate: _selectedDay,
+                            onDaySelected: _selectDay,
+                          ),
                           const SizedBox(height: AppSpacing.lg),
                           Text(
                             'Log an entry',
@@ -399,7 +494,7 @@ class _TrackScreenState extends State<TrackScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  "Today's log",
+                                  sectionTitle,
                                   style: AppTextStyles.h3.copyWith(
                                     color: colors.textPrimary,
                                   ),
@@ -439,7 +534,7 @@ class _TrackScreenState extends State<TrackScreen> {
                                       vertical: AppSpacing.lg,
                                     ),
                                     child: Text(
-                                      'No entries logged yet today.',
+                                      emptyCopy,
                                       textAlign: TextAlign.center,
                                       style: AppTextStyles.bodyDefault.copyWith(
                                         color: colors.textSecondary,
@@ -479,7 +574,13 @@ class _TrackScreenState extends State<TrackScreen> {
 }
 
 class _TrackAppBar extends StatelessWidget {
-  const _TrackAppBar();
+  const _TrackAppBar({
+    required this.pillLabel,
+    required this.onPillTap,
+  });
+
+  final String pillLabel;
+  final VoidCallback? onPillTap;
 
   @override
   Widget build(BuildContext context) {
@@ -505,13 +606,20 @@ class _TrackAppBar extends StatelessWidget {
               style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
             ),
           ),
-          const StatusPill(
-            key: Key('track_today_pill'),
-            label: 'Today',
-            type: StatusPillType.brand,
-            padding: EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs - 1,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPillTap,
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              child: StatusPill(
+                key: const Key('track_today_pill'),
+                label: pillLabel,
+                type: StatusPillType.brand,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs - 1,
+                ),
+              ),
             ),
           ),
         ],

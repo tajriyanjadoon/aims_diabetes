@@ -56,16 +56,19 @@ class MockMealService implements MealService {
   final List<MealLog> _store;
   late int _nextId;
 
-  /// Parses [dummyMealsJson] via [MealLog.fromJson] and shifts each entry's
-  /// calendar date relative to [now]'s local day so seeded meals always fall
-  /// on "Today".
+  /// Parses [dummyMealsJson] (today) and [dummyMealsHistoryJson] (prior 6 days)
+  /// via [MealLog.fromJson] and shifts each entry's calendar date relative to
+  /// [now]'s local day so seeded meals remain valid on any date.
   ///
   /// Today's meals (`dayDelta == 0`) are placed in the recent past relative
   /// to [now] (clamped inside today's calendar day) so today's meals never
   /// show a future timestamp while preserving chronological meal order
   /// (`Breakfast -> Lunch -> Snack`).
   static List<MealLog> _seedRelativeMeals(DateTime now) {
-    final parsed = dummyMealsJson.map(MealLog.fromJson).toList();
+    final parsed = [
+      ...dummyMealsJson,
+      ...dummyMealsHistoryJson,
+    ].map(MealLog.fromJson).toList();
     if (parsed.isEmpty) return parsed;
 
     final anchorUtc = parsed
@@ -158,6 +161,14 @@ class MockMealService implements MealService {
         .toList()
       ..sort((a, b) => a.loggedAt.compareTo(b.loggedAt));
     return List<MealLog>.unmodifiable(todayMeals);
+  }
+
+  @override
+  Future<List<MealLog>> getRecentMeals() async {
+    await _delayAndCheckError();
+    final sorted = List<MealLog>.of(_store)
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+    return List<MealLog>.unmodifiable(sorted);
   }
 
   @override

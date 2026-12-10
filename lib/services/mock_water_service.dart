@@ -46,16 +46,19 @@ class MockWaterService implements WaterService {
   final List<WaterLog> _store;
   late int _nextId;
 
-  /// Parses [dummyWaterJson] via [WaterLog.fromJson] and places today's seed
-  /// entries in the recent past relative to [now] (clamped inside today's
-  /// local calendar day) so today's logs never show a future timestamp while
-  /// preserving their newest-first ordering (`250, 500, 250, 200 mL`).
+  /// Parses [dummyWaterJson] (today) and [dummyWaterHistoryJson] (prior 6 days)
+  /// via [WaterLog.fromJson] and anchors all timestamps relative to [now]'s
+  /// local calendar day. Today's seed entries are placed in the recent past
+  /// relative to [now] (clamped inside today's local day) so they never show
+  /// a future timestamp while preserving their newest-first ordering
+  /// (`250, 500, 250, 200 mL`).
   static List<WaterLog> _seedTodayLogs(DateTime now) {
-    final parsed = dummyWaterJson.map(WaterLog.fromJson).toList();
-    if (parsed.isEmpty) return parsed;
+    final parsedToday = dummyWaterJson.map(WaterLog.fromJson).toList();
+    final parsedHistory = dummyWaterHistoryJson.map(WaterLog.fromJson).toList();
+    if (parsedToday.isEmpty && parsedHistory.isEmpty) return const <WaterLog>[];
 
     final todayLocal = DateTime(now.year, now.month, now.day);
-    final orderedNewestFirst = List<WaterLog>.of(parsed)
+    final orderedNewestFirst = List<WaterLog>.of(parsedToday)
       ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
 
     final minutesSinceMidnight = now.hour * 60 + now.minute;
@@ -85,7 +88,7 @@ class MockWaterService implements WaterService {
             );
     }
 
-    return parsed
+    final seededToday = parsedToday
         .map(
           (log) => WaterLog(
             id: log.id,
@@ -95,6 +98,40 @@ class MockWaterService implements WaterService {
           ),
         )
         .toList();
+
+    if (parsedHistory.isEmpty) return seededToday;
+
+    final anchorUtc = parsedToday.isNotEmpty
+        ? parsedToday
+            .map((l) => l.recordedAt.toUtc())
+            .reduce((a, b) => a.isAfter(b) ? a : b)
+        : parsedHistory
+            .map((l) => l.recordedAt.toUtc())
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+    final anchorDay =
+        DateTime.utc(anchorUtc.year, anchorUtc.month, anchorUtc.day);
+
+    final seededHistory = parsedHistory.map((log) {
+      final utc = log.recordedAt.toUtc();
+      final logDay = DateTime.utc(utc.year, utc.month, utc.day);
+      final dayDelta = anchorDay.difference(logDay).inDays.clamp(1, 30);
+      final shiftedDay = todayLocal.subtract(Duration(days: dayDelta));
+      return WaterLog(
+        id: log.id,
+        userId: log.userId,
+        amountMl: log.amountMl,
+        recordedAt: DateTime(
+          shiftedDay.year,
+          shiftedDay.month,
+          shiftedDay.day,
+          utc.hour,
+          utc.minute,
+          utc.second,
+        ),
+      );
+    });
+
+    return <WaterLog>[...seededToday, ...seededHistory];
   }
 
   Future<void> _delayAndCheckError() async {
@@ -125,6 +162,14 @@ class MockWaterService implements WaterService {
     final todayLogs = List<WaterLog>.of(_todayLogsUnsorted())
       ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
     return List<WaterLog>.unmodifiable(todayLogs);
+  }
+
+  @override
+  Future<List<WaterLog>> getRecentLogs() async {
+    await _delayAndCheckError();
+    final sorted = List<WaterLog>.of(_store)
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    return List<WaterLog>.unmodifiable(sorted);
   }
 
   @override

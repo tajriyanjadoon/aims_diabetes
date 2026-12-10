@@ -168,6 +168,14 @@ class MockMedicationService implements MedicationService {
   }
 
   @override
+  Future<List<MedicationDose>> getRecentDoses() async {
+    await _delayAndCheckError();
+    final sorted = List<MedicationDose>.of(_doses)
+      ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+    return List<MedicationDose>.unmodifiable(sorted);
+  }
+
+  @override
   Future<MedicationDose> toggleDoseTaken(int doseId) async {
     await _delayAndCheckError();
     final index = _doses.indexWhere((d) => d.id == doseId);

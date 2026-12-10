@@ -23,6 +23,7 @@ class MedicationProvider extends ChangeNotifier {
   String? _errorMessage;
   List<Medication> _medications = const [];
   List<MedicationDose> _todayDoses = const [];
+  List<MedicationDose> _recentDoses = const [];
   MedicationSummary _summary = const MedicationSummary.empty();
   bool _hasLoaded = false;
 
@@ -43,6 +44,11 @@ class MedicationProvider extends ChangeNotifier {
   /// Unmodifiable list of today's scheduled doses ordered chronologically.
   List<MedicationDose> get todayDoses =>
       List<MedicationDose>.unmodifiable(_todayDoses);
+
+  /// Unmodifiable list of recent scheduled doses across available days,
+  /// ordered newest-first by [MedicationDose.scheduledAt].
+  List<MedicationDose> get recentDoses =>
+      List<MedicationDose>.unmodifiable(_recentDoses);
 
   /// Aggregated today and 7-day weekly adherence counts.
   MedicationSummary get summary => _summary;
@@ -93,6 +99,7 @@ class MedicationProvider extends ChangeNotifier {
     try {
       _medications = await _service.getMedications();
       _todayDoses = await _service.getTodayDoses();
+      _recentDoses = await _service.getRecentDoses();
       _summary = await _service.getSummary();
       _hasLoaded = true;
     } catch (e) {
@@ -117,6 +124,7 @@ class MedicationProvider extends ChangeNotifier {
     try {
       await _service.toggleDoseTaken(doseId);
       _todayDoses = await _service.getTodayDoses();
+      _recentDoses = await _service.getRecentDoses();
       _summary = await _service.getSummary();
       _hasLoaded = true;
       return true;
@@ -160,6 +168,7 @@ class MedicationProvider extends ChangeNotifier {
       );
       _medications = await _service.getMedications();
       _todayDoses = await _service.getTodayDoses();
+      _recentDoses = await _service.getRecentDoses();
       _summary = await _service.getSummary();
       _hasLoaded = true;
       return true;
@@ -187,6 +196,7 @@ class MedicationProvider extends ChangeNotifier {
       await _service.deleteMedication(id);
       _medications = await _service.getMedications();
       _todayDoses = await _service.getTodayDoses();
+      _recentDoses = await _service.getRecentDoses();
       _summary = await _service.getSummary();
       return true;
     } catch (e) {
@@ -205,6 +215,7 @@ class MedicationProvider extends ChangeNotifier {
     _errorMessage = null;
     _medications = const [];
     _todayDoses = const [];
+    _recentDoses = const [];
     _summary = const MedicationSummary.empty();
     _hasLoaded = false;
     notifyListeners();

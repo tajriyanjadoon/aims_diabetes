@@ -1,3 +1,4 @@
+import 'package:aims_diabetes/core/theme/app_colors.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
@@ -274,6 +275,275 @@ void main() {
 
         expect(find.byType(TrackScreen), findsOneWidget);
         expect(find.text('Health Tracking'), findsOneWidget);
+      },
+    );
+  });
+
+  group('TrackScreen day selection', () {
+    // Wednesday, Dec 9, 2026: Mon = Dec 7 (day 0), Tue = Dec 8 (day 1),
+    // Wed = Dec 9 (day 2, today), Thu–Sun = Dec 10–13 (days 3..6, future).
+    final wednesday = DateTime(2026, 12, 9, 15, 0);
+
+    Widget buildPinnedTrackApp({bool empty = false}) {
+      DateTime clock() => wednesday;
+      final glucoseProvider = GlucoseProvider(
+        MockGlucoseService(
+          initialReadings: empty ? const [] : null,
+          simulatedDelay: Duration.zero,
+          clock: clock,
+        ),
+      );
+      final mealProvider = MealProvider(
+        MockMealService(
+          initialMeals: empty ? const [] : null,
+          simulatedDelay: Duration.zero,
+          clock: clock,
+        ),
+      );
+      final medicationProvider = MedicationProvider(
+        MockMedicationService(
+          initialMedications: empty ? const [] : null,
+          initialDoses: empty ? const [] : null,
+          simulatedDelay: Duration.zero,
+          clock: clock,
+        ),
+      );
+      final waterProvider = WaterProvider(
+        MockWaterService(
+          initialLogs: empty ? const [] : null,
+          simulatedDelay: Duration.zero,
+          clock: clock,
+        ),
+      );
+      final exerciseProvider = ExerciseProvider(
+        MockExerciseService(
+          initialLogs: empty ? const [] : null,
+          simulatedDelay: Duration.zero,
+          clock: clock,
+        ),
+      );
+
+      return _buildTrackApp(
+        glucoseProvider: glucoseProvider,
+        mealProvider: mealProvider,
+        medicationProvider: medicationProvider,
+        waterProvider: waterProvider,
+        exerciseProvider: exerciseProvider,
+        child: Scaffold(body: TrackScreen(referenceDate: wednesday)),
+      );
+    }
+
+    testWidgets(
+      'tapping past days switches timeline entries, pill label, and section title',
+      (tester) async {
+        await tester.pumpWidget(buildPinnedTrackApp());
+        await tester.pumpAndSettle();
+
+        // Initially Today (Wed Dec 9): 15 entries
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('track_today_pill')),
+            matching: find.text('Today'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text("Today's log"), findsOneWidget);
+        expect(find.text('15 entries'), findsOneWidget);
+        expect(find.text('Oatmeal, berries & nuts'), findsOneWidget);
+
+        // Tap Yesterday (Tue Dec 8 -> index 1): 4 glucose + 3 meals + 3 meds + 4 water + 1 exercise = 15
+        await tester.tap(find.byKey(const Key('track_week_day_1')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('track_today_pill')),
+            matching: find.text('Yesterday'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text("Yesterday's log"), findsOneWidget);
+        expect(find.text('15 entries'), findsOneWidget);
+        expect(find.text('Baked salmon & steamed broccoli'), findsOneWidget);
+        expect(find.text('Cycle'), findsOneWidget);
+        expect(find.text('132 mg/dL'), findsOneWidget);
+        expect(find.text('Taken'), findsNWidgets(3));
+        expect(find.text('Oatmeal, berries & nuts'), findsNothing);
+
+        // Tap Mon Dec 7 (index 0): 4 glucose + 3 meals + 3 meds + 3 water + 1 exercise = 14
+        await tester.tap(find.byKey(const Key('track_week_day_0')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('track_today_pill')),
+            matching: find.text('Mon, Dec 7'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Mon, Dec 7 log'), findsOneWidget);
+        expect(find.text('14 entries'), findsOneWidget);
+        expect(find.text('Spinach & feta egg omelet'), findsOneWidget);
+        expect(find.text('Run'), findsOneWidget);
+        expect(find.text('144 mg/dL'), findsOneWidget);
+        expect(find.text('Baked salmon & steamed broccoli'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'selected-day, today-not-selected, past-unselected, and future pills render distinctly',
+      (tester) async {
+        await tester.pumpWidget(buildPinnedTrackApp());
+        await tester.pumpAndSettle();
+
+        final light = AppThemeColors.light;
+
+        // Initially today (index 2) is selected -> solid bgPrimary + brand shadow, no border.
+        final initialTodayContainer = tester.widget<Container>(
+          find.byKey(const Key('track_week_today_pill')),
+        );
+        final initialTodayDec =
+            initialTodayContainer.decoration! as BoxDecoration;
+        expect(initialTodayDec.color, light.bgPrimary);
+        expect(initialTodayDec.border, isNull);
+        expect(initialTodayDec.boxShadow, isNotNull);
+
+        // Tap Mon Dec 7 (index 0).
+        await tester.tap(find.byKey(const Key('track_week_day_0')));
+        await tester.pumpAndSettle();
+
+        // 1) Selected past day (index 0): solid bgPrimary + shadow.
+        final selectedContainer = tester.widget<Container>(
+          find.descendant(
+            of: find.byKey(const Key('track_week_day_0')),
+            matching: find.byType(Container),
+          ),
+        );
+        final selectedDec = selectedContainer.decoration! as BoxDecoration;
+        expect(selectedDec.color, light.bgPrimary);
+        expect(selectedDec.boxShadow, isNotNull);
+
+        // 2) Today, not selected (index 2 / track_week_today_pill):
+        //    bgPrimarySubtle + 1.5px borderBrand + textBrand number.
+        final todayUnselectedContainer = tester.widget<Container>(
+          find.byKey(const Key('track_week_today_pill')),
+        );
+        final todayUnselectedDec =
+            todayUnselectedContainer.decoration! as BoxDecoration;
+        expect(todayUnselectedDec.color, light.bgPrimarySubtle);
+        expect(
+          todayUnselectedDec.border,
+          Border.all(color: light.borderBrand, width: 1.5),
+        );
+        expect(todayUnselectedDec.boxShadow, isNull);
+        final todayNumText = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('track_week_today_pill')),
+            matching: find.text('9'),
+          ),
+        );
+        expect(todayNumText.style?.color, light.textBrand);
+
+        // 3) Past, unselected (index 1): transparent, no border, textPrimary number.
+        final pastUnselectedContainer = tester.widget<Container>(
+          find.descendant(
+            of: find.byKey(const Key('track_week_day_1')),
+            matching: find.byType(Container),
+          ),
+        );
+        final pastUnselectedDec =
+            pastUnselectedContainer.decoration! as BoxDecoration;
+        expect(pastUnselectedDec.color, Colors.transparent);
+        expect(pastUnselectedDec.border, isNull);
+        final pastNumText = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('track_week_day_1')),
+            matching: find.text('8'),
+          ),
+        );
+        expect(pastNumText.style?.color, light.textPrimary);
+
+        // 4) Future days (indices 3..6): disabled InkWell + 0.45 Opacity.
+        for (var i = 3; i <= 6; i++) {
+          final inkWell = tester.widget<InkWell>(
+            find.byKey(Key('track_week_day_$i')),
+          );
+          expect(inkWell.onTap, isNull);
+          final opacity = tester.widget<Opacity>(
+            find.descendant(
+              of: find.byKey(Key('track_week_day_$i')),
+              matching: find.byType(Opacity),
+            ),
+          );
+          expect(opacity.opacity, closeTo(0.45, 0.001));
+        }
+      },
+    );
+
+    testWidgets(
+      'future days are disabled and tapping them does not change selection',
+      (tester) async {
+        await tester.pumpWidget(buildPinnedTrackApp());
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('track_week_day_4')),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text("Today's log"), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('track_today_pill')),
+            matching: find.text('Today'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'past day with no entries shows past-day empty copy while today keeps its copy',
+      (tester) async {
+        await tester.pumpWidget(buildPinnedTrackApp(empty: true));
+        await tester.pumpAndSettle();
+
+        expect(find.text('No entries logged yet today.'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('track_week_day_1')));
+        await tester.pumpAndSettle();
+
+        expect(find.text("Yesterday's log"), findsOneWidget);
+        expect(find.text('0 entries'), findsOneWidget);
+        expect(find.text('No entries logged for this day.'), findsOneWidget);
+        expect(find.text('No entries logged yet today.'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'tapping the header pill returns to today when a past day is selected',
+      (tester) async {
+        await tester.pumpWidget(buildPinnedTrackApp());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('track_week_day_0')));
+        await tester.pumpAndSettle();
+        expect(find.text('Mon, Dec 7 log'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('track_today_pill')));
+        await tester.pumpAndSettle();
+
+        expect(find.text("Today's log"), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('track_today_pill')),
+            matching: find.text('Today'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('15 entries'), findsOneWidget);
+        expect(find.text('Oatmeal, berries & nuts'), findsOneWidget);
       },
     );
   });

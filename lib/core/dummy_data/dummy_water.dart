@@ -35,3 +35,125 @@ const List<Map<String, dynamic>> dummyWaterJson = [
     'recorded_at': '2026-11-30T07:15:00Z',
   },
 ];
+
+/// Historical water intake logs for prior days (`day -1` through `day -6`,
+/// anchored to `2026-11-30` inside `MockWaterService`).
+///
+/// Kept separate from [dummyWaterJson] so today's 4 Figma logs (`1,200 mL`)
+/// remain untouched while Track's week strip can inspect past days.
+const List<Map<String, dynamic>> dummyWaterHistoryJson = [
+  // Day -1 (4 logs = 1,550 mL)
+  {
+    'id': 5,
+    'user_id': 'mock_user_1',
+    'amount_ml': 350,
+    'recorded_at': '2026-11-29T18:30:00Z',
+  },
+  {
+    'id': 6,
+    'user_id': 'mock_user_1',
+    'amount_ml': 400,
+    'recorded_at': '2026-11-29T15:00:00Z',
+  },
+  {
+    'id': 7,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-29T11:30:00Z',
+  },
+  {
+    'id': 8,
+    'user_id': 'mock_user_1',
+    'amount_ml': 300,
+    'recorded_at': '2026-11-29T08:15:00Z',
+  },
+  // Day -2 (3 logs = 1,500 mL)
+  {
+    'id': 9,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-28T17:45:00Z',
+  },
+  {
+    'id': 10,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-28T13:00:00Z',
+  },
+  {
+    'id': 11,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-28T08:30:00Z',
+  },
+  // Day -3 (3 logs = 1,250 mL)
+  {
+    'id': 12,
+    'user_id': 'mock_user_1',
+    'amount_ml': 400,
+    'recorded_at': '2026-11-27T18:15:00Z',
+  },
+  {
+    'id': 13,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-27T14:00:00Z',
+  },
+  {
+    'id': 14,
+    'user_id': 'mock_user_1',
+    'amount_ml': 350,
+    'recorded_at': '2026-11-27T09:00:00Z',
+  },
+  // Day -4 (3 logs = 1,250 mL)
+  {
+    'id': 15,
+    'user_id': 'mock_user_1',
+    'amount_ml': 350,
+    'recorded_at': '2026-11-26T17:00:00Z',
+  },
+  {
+    'id': 16,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-26T12:30:00Z',
+  },
+  {
+    'id': 17,
+    'user_id': 'mock_user_1',
+    'amount_ml': 400,
+    'recorded_at': '2026-11-26T08:00:00Z',
+  },
+  // Day -5 (3 logs = 1,400 mL)
+  {
+    'id': 18,
+    'user_id': 'mock_user_1',
+    'amount_ml': 400,
+    'recorded_at': '2026-11-25T18:00:00Z',
+  },
+  {
+    'id': 19,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-25T13:30:00Z',
+  },
+  {
+    'id': 20,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-25T08:45:00Z',
+  },
+  // Day -6 (2 logs = 1,000 mL)
+  {
+    'id': 21,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-24T16:30:00Z',
+  },
+  {
+    'id': 22,
+    'user_id': 'mock_user_1',
+    'amount_ml': 500,
+    'recorded_at': '2026-11-24T09:15:00Z',
+  },
+];

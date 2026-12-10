@@ -18,6 +18,9 @@ class _CountingMealService implements MealService {
   }
 
   @override
+  Future<List<MealLog>> getRecentMeals() => _inner.getRecentMeals();
+
+  @override
   Future<MealLog> addMeal({
     required String mealType,
     required String foodName,
