@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:provider/provider.dart';
 
+import 'core/config/service_registry.dart';
 import 'core/routes/auth_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/analytics_provider.dart';
@@ -22,6 +23,7 @@ import 'providers/water_provider.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  ServiceRegistry.instance.initialize();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
   runApp(const MyApp());
