@@ -23,10 +23,13 @@ import 'providers/water_provider.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
-  ServiceRegistry.instance.initialize();
+  final registry = ServiceRegistry.instance..initialize();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
-  runApp(const MyApp());
+  final authProvider = AuthProvider(registry.authService())..initialize();
+  registry.onSessionExpired = authProvider.onSessionExpired;
+
+  runApp(MyApp(authProvider: authProvider));
 
   // Keep the splash screen visible for ~2.5 seconds (2-3 seconds)
   await Future.delayed(const Duration(milliseconds: 2500));

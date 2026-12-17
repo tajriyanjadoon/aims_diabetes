@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../services/auth_service.dart';
+import '../../services/mock_auth_service.dart';
 import '../network/api_client.dart';
 import '../network/token_storage.dart';
 import 'app_config.dart';
@@ -29,9 +31,9 @@ class ServiceRegistry {
   VoidCallback? onSessionExpired;
 
   /// Modules that have been integrated with live backend services.
-  ///
-  /// Empty in Phase 0 so every module continues resolving to its mock.
-  final Set<AppModule> integratedModules = const <AppModule>{};
+  final Set<AppModule> integratedModules = const <AppModule>{
+    AppModule.auth,
+  };
 
   /// Idempotently constructs the single shared [TokenStorage] and [ApiClient]
   /// instances wired together via [_dispatchSessionExpired].
@@ -79,6 +81,11 @@ class ServiceRegistry {
       integratedModules.contains(module) &&
       !AppConfig.useMocks &&
       !AppConfig.useMockFor(module);
+
+  /// Returns the active [AuthService] implementation based on [useReal].
+  AuthService authService() => useReal(AppModule.auth)
+      ? AuthService(apiClient, tokenStorage)
+      : MockAuthService();
 
   void _dispatchSessionExpired() => onSessionExpired?.call();
 }
