@@ -78,6 +78,15 @@ class ApiClient {
           final newRefresh = (data['refresh_token'] as String?) ?? refreshToken;
 
           await _tokens.save(access: newAccess, refresh: newRefresh);
+        } on DioException catch (refreshErr) {
+          final isTransient = refreshErr.response == null ||
+              refreshErr.response?.statusCode == 429;
+          if (isTransient) {
+            return handler.next(refreshErr);
+          }
+          await _tokens.clear();
+          _onSessionExpired();
+          return handler.next(err);
         } catch (_) {
           await _tokens.clear();
           _onSessionExpired();
