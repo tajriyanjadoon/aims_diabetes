@@ -4,6 +4,9 @@ import 'package:dio/dio.dart';
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode});
 
+  static const String rateLimitMessage =
+      'Too many attempts. Please wait a moment and try again.';
+
   final String message;
   final int? statusCode;
 
@@ -31,6 +34,10 @@ class ApiException implements Exception {
       }
 
       final statusCode = res.statusCode;
+      if (statusCode == 429) {
+        return ApiException(rateLimitMessage, statusCode: statusCode);
+      }
+
       final data = res.data;
 
       if (data is Map) {
