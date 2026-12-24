@@ -504,5 +504,59 @@ void main() {
       // No session expiry on the happy path.
       expect(sessionExpiredCalls, 0);
     });
+
+    test('connectionTimeout does not clear tokens or trigger onSessionExpired', () async {
+      await tokenStorage.save(access: 'valid_access', refresh: 'valid_refresh');
+      final adapter = _StubHttpClientAdapter((options) {
+        throw DioException.connectionTimeout(
+          timeout: const Duration(seconds: 10),
+          requestOptions: options,
+        );
+      });
+      apiClient.rawDio.httpClientAdapter = adapter;
+
+      await expectLater(
+        () => apiClient.get('/users/me'),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'statusCode', isNull)
+              .having((e) => e.isOffline, 'isOffline', isTrue)
+              .having((e) => e.isUnauthorized, 'isUnauthorized', isFalse)
+              .having((e) => e.message, 'message', contains('timed out')),
+        ),
+      );
+
+      expect(adapter.requests.where((r) => r.path == '/auth/refresh'), isEmpty);
+      expect(sessionExpiredCalls, 0);
+      expect(await tokenStorage.readAccess(), 'valid_access');
+      expect(await tokenStorage.readRefresh(), 'valid_refresh');
+    });
+
+    test('connectionError does not clear tokens or trigger onSessionExpired', () async {
+      await tokenStorage.save(access: 'valid_access', refresh: 'valid_refresh');
+      final adapter = _StubHttpClientAdapter((options) {
+        throw DioException.connectionError(
+          requestOptions: options,
+          reason: 'Failed host lookup',
+        );
+      });
+      apiClient.rawDio.httpClientAdapter = adapter;
+
+      await expectLater(
+        () => apiClient.get('/users/me'),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'statusCode', isNull)
+              .having((e) => e.isOffline, 'isOffline', isTrue)
+              .having((e) => e.isUnauthorized, 'isUnauthorized', isFalse)
+              .having((e) => e.message, 'message', contains('Cannot reach the server')),
+        ),
+      );
+
+      expect(adapter.requests.where((r) => r.path == '/auth/refresh'), isEmpty);
+      expect(sessionExpiredCalls, 0);
+      expect(await tokenStorage.readAccess(), 'valid_access');
+      expect(await tokenStorage.readRefresh(), 'valid_refresh');
+    });
   });
 }
