@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/mock_auth_service.dart';
+import '../../services/mock_password_reset_service.dart';
+import '../../services/password_reset_service.dart';
 import '../network/api_client.dart';
 import '../network/token_storage.dart';
 import 'app_config.dart';
@@ -14,11 +16,39 @@ import 'app_config.dart';
 /// Call [initialize] once from `main()` before accessing [tokenStorage] or
 /// [apiClient].
 class ServiceRegistry {
-  ServiceRegistry._();
+  ServiceRegistry._({
+    bool? useMocksOverride,
+    bool Function(AppModule module)? useMockForOverride,
+    TokenStorage? tokenStorage,
+    ApiClient? apiClient,
+  })  : _useMocksOverride = useMocksOverride,
+        _useMockForOverride = useMockForOverride,
+        _tokenStorage = tokenStorage,
+        _apiClient = apiClient,
+        _initialized = tokenStorage != null && apiClient != null;
+
+  /// Creates an isolated [ServiceRegistry] instance for unit testing
+  /// mock-vs-live selection without mutating the global singleton.
+  @visibleForTesting
+  factory ServiceRegistry.forTesting({
+    bool? useMocks,
+    bool Function(AppModule module)? useMockFor,
+    TokenStorage? tokenStorage,
+    ApiClient? apiClient,
+  }) =>
+      ServiceRegistry._(
+        useMocksOverride: useMocks,
+        useMockForOverride: useMockFor,
+        tokenStorage: tokenStorage,
+        apiClient: apiClient,
+      );
 
   /// Lazy singleton accessor; does not allocate networking dependencies until
   /// [initialize] is called.
   static final ServiceRegistry instance = ServiceRegistry._();
+
+  final bool? _useMocksOverride;
+  final bool Function(AppModule module)? _useMockForOverride;
 
   bool _initialized = false;
   TokenStorage? _tokenStorage;
@@ -33,6 +63,7 @@ class ServiceRegistry {
   /// Modules that have been integrated with live backend services.
   final Set<AppModule> integratedModules = const <AppModule>{
     AppModule.auth,
+    AppModule.passwordReset,
   };
 
   /// Idempotently constructs the single shared [TokenStorage] and [ApiClient]
@@ -79,13 +110,19 @@ class ServiceRegistry {
   /// [AppConfig.useMocks] nor [AppConfig.useMockFor] forces mock mode.
   bool useReal(AppModule module) =>
       integratedModules.contains(module) &&
-      !AppConfig.useMocks &&
-      !AppConfig.useMockFor(module);
+      !(_useMocksOverride ?? AppConfig.useMocks) &&
+      !(_useMockForOverride?.call(module) ?? AppConfig.useMockFor(module));
 
   /// Returns the active [AuthService] implementation based on [useReal].
   AuthService authService() => useReal(AppModule.auth)
       ? AuthService(apiClient, tokenStorage)
       : MockAuthService();
+
+  /// Returns the active [PasswordResetService] implementation based on [useReal].
+  PasswordResetService passwordResetService() =>
+      useReal(AppModule.passwordReset)
+          ? ApiPasswordResetService(apiClient)
+          : MockPasswordResetService();
 
   void _dispatchSessionExpired() => onSessionExpired?.call();
 }

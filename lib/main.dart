@@ -27,9 +27,16 @@ void main() async {
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
   final authProvider = AuthProvider(registry.authService())..initialize();
+  final passwordResetProvider =
+      PasswordResetProvider(registry.passwordResetService());
   registry.onSessionExpired = authProvider.onSessionExpired;
 
-  runApp(MyApp(authProvider: authProvider));
+  runApp(
+    MyApp(
+      authProvider: authProvider,
+      passwordResetProvider: passwordResetProvider,
+    ),
+  );
 
   // Keep the splash screen visible for ~2.5 seconds (2-3 seconds)
   await Future.delayed(const Duration(milliseconds: 2500));
