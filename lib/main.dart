@@ -29,12 +29,14 @@ void main() async {
   final authProvider = AuthProvider(registry.authService())..initialize();
   final passwordResetProvider =
       PasswordResetProvider(registry.passwordResetService());
+  final glucoseProvider = GlucoseProvider(registry.glucoseService());
   registry.onSessionExpired = authProvider.onSessionExpired;
 
   runApp(
     MyApp(
       authProvider: authProvider,
       passwordResetProvider: passwordResetProvider,
+      glucoseProvider: glucoseProvider,
     ),
   );
 

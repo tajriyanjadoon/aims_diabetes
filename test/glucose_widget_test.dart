@@ -1,3 +1,4 @@
+import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/models/glucose_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
@@ -5,6 +6,7 @@ import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/providers/glucose_provider.dart';
 import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
 import 'package:aims_diabetes/screens/glucose/add_glucose_reading_screen.dart';
+import 'package:aims_diabetes/screens/glucose/glucose_history_screen.dart';
 import 'package:aims_diabetes/screens/glucose/glucose_screen.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_dashboard_service.dart';
@@ -308,4 +310,177 @@ void main() {
       },
     );
   });
+
+  group('Glucose delete reading UI flow', () {
+    testWidgets(
+      'GlucoseScreen shows confirm dialog, cancels safely, and deletes the exact reading on confirm',
+      (tester) async {
+        final now = DateTime.now();
+        final spyService = _SpyDeleteGlucoseService(
+          initialReadings: [
+            GlucoseLog(
+              id: 42,
+              userId: 'u1',
+              measurementType: 'Fasting',
+              glucoseValue: 112.0,
+              status: 'In range',
+              recordedAt: now.subtract(const Duration(minutes: 30)),
+            ),
+            GlucoseLog(
+              id: 41,
+              userId: 'u1',
+              measurementType: 'After meal',
+              glucoseValue: 148.0,
+              status: 'High',
+              recordedAt: now.subtract(const Duration(hours: 3)),
+            ),
+          ],
+        );
+        final provider = GlucoseProvider(spyService);
+
+        await tester.pumpWidget(
+          _wrapWithGlucoseProvider(provider, const GlucoseScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        final deleteBtn = find.byKey(const Key('glucose_delete_button_42'));
+        await tester.ensureVisible(deleteBtn);
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+
+        // Confirm dialog copy and actions match specification.
+        expect(find.text('Delete reading?'), findsOneWidget);
+        expect(find.text("This can't be undone."), findsOneWidget);
+        expect(find.text('Cancel'), findsOneWidget);
+        expect(find.text('Delete'), findsOneWidget);
+
+        // Canceling must NOT delete.
+        await tester.tap(find.byKey(const Key('glucose_cancel_delete_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete reading?'), findsNothing);
+        expect(spyService.deletedIds, isEmpty);
+        expect(provider.readings, hasLength(2));
+
+        // Confirming calls deleteReading(42) and refreshes list via provider.
+        await tester.ensureVisible(deleteBtn);
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('glucose_confirm_delete_button')));
+        await tester.pumpAndSettle();
+
+        expect(spyService.deletedIds, [42]);
+        expect(provider.readings, hasLength(1));
+        expect(provider.readings.single.id, 41);
+        expect(find.byKey(const Key('glucose_delete_button_42')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'GlucoseHistoryScreen shows confirm dialog and deletes the exact reading on confirm',
+      (tester) async {
+        final now = DateTime.now();
+        final spyService = _SpyDeleteGlucoseService(
+          initialReadings: [
+            GlucoseLog(
+              id: 77,
+              userId: 'u1',
+              measurementType: 'Before meal',
+              glucoseValue: 105.0,
+              status: 'In range',
+              recordedAt: now.subtract(const Duration(minutes: 20)),
+            ),
+            GlucoseLog(
+              id: 76,
+              userId: 'u1',
+              measurementType: 'Bedtime',
+              glucoseValue: 118.0,
+              status: 'In range',
+              recordedAt: now.subtract(const Duration(days: 1)),
+            ),
+          ],
+        );
+        final provider = GlucoseProvider(spyService);
+
+        await tester.pumpWidget(
+          _wrapWithGlucoseProvider(provider, const GlucoseHistoryScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 readings'), findsOneWidget);
+
+        final deleteBtn = find.byKey(const Key('glucose_delete_button_77'));
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete reading?'), findsOneWidget);
+        expect(find.text("This can't be undone."), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('glucose_confirm_delete_button')));
+        await tester.pumpAndSettle();
+
+        expect(spyService.deletedIds, [77]);
+        expect(provider.readings, hasLength(1));
+        expect(provider.readings.single.id, 76);
+        expect(find.text('1 reading'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Delete failure shows SnackBar with ApiException message and keeps reading intact',
+      (tester) async {
+        final now = DateTime.now();
+        final failingService = _SpyDeleteGlucoseService(
+          deleteError: ApiException(
+            'Unable to delete reading on server.',
+            statusCode: 500,
+          ),
+          initialReadings: [
+            GlucoseLog(
+              id: 91,
+              userId: 'u1',
+              measurementType: 'Fasting',
+              glucoseValue: 110.0,
+              status: 'In range',
+              recordedAt: now.subtract(const Duration(minutes: 15)),
+            ),
+          ],
+        );
+        final provider = GlucoseProvider(failingService);
+
+        await tester.pumpWidget(
+          _wrapWithGlucoseProvider(provider, const GlucoseHistoryScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('glucose_delete_button_91')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('glucose_confirm_delete_button')));
+        await tester.pumpAndSettle();
+
+        expect(failingService.deletedIds, [91]);
+        expect(find.text('Unable to delete reading on server.'), findsOneWidget);
+        expect(provider.readings, hasLength(1));
+        expect(provider.readings.single.id, 91);
+      },
+    );
+  });
+}
+
+class _SpyDeleteGlucoseService extends MockGlucoseService {
+  _SpyDeleteGlucoseService({
+    super.initialReadings,
+    this.deleteError,
+  }) : super(simulatedDelay: Duration.zero);
+
+  final ApiException? deleteError;
+  final List<int> deletedIds = [];
+
+  @override
+  Future<void> deleteReading(int id) async {
+    deletedIds.add(id);
+    if (deleteError != null) {
+      throw deleteError!;
+    }
+    return super.deleteReading(id);
+  }
 }

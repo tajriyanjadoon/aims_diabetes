@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import '../../services/api_glucose_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/glucose_service.dart';
 import '../../services/mock_auth_service.dart';
+import '../../services/mock_glucose_service.dart';
 import '../../services/mock_password_reset_service.dart';
 import '../../services/password_reset_service.dart';
 import '../network/api_client.dart';
@@ -64,6 +67,7 @@ class ServiceRegistry {
   final Set<AppModule> integratedModules = const <AppModule>{
     AppModule.auth,
     AppModule.passwordReset,
+    AppModule.glucose,
   };
 
   /// Idempotently constructs the single shared [TokenStorage] and [ApiClient]
@@ -123,6 +127,11 @@ class ServiceRegistry {
       useReal(AppModule.passwordReset)
           ? ApiPasswordResetService(apiClient)
           : MockPasswordResetService();
+
+  /// Returns the active [GlucoseService] implementation based on [useReal].
+  GlucoseService glucoseService() => useReal(AppModule.glucose)
+      ? ApiGlucoseService(apiClient)
+      : MockGlucoseService();
 
   void _dispatchSessionExpired() => onSessionExpired?.call();
 }

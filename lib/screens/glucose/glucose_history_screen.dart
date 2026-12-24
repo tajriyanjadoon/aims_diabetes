@@ -215,7 +215,12 @@ class _GlucoseHistoryScreenState extends State<GlucoseHistoryScreen> {
                       color: colors.borderSubtle,
                     ),
                     itemBuilder: (context, idx) {
-                      return GlucoseReadingTile(reading: group.items[idx]);
+                      final reading = group.items[idx];
+                      return GlucoseReadingTile(
+                        reading: reading,
+                        onDelete: () =>
+                            confirmAndDeleteGlucoseReading(context, reading),
+                      );
                     },
                   ),
                 ),

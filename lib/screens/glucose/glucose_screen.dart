@@ -227,7 +227,12 @@ class _GlucoseScreenState extends State<GlucoseScreen> {
                   color: colors.borderSubtle,
                 ),
                 itemBuilder: (context, index) {
-                  return GlucoseReadingTile(reading: readings[index]);
+                  final reading = readings[index];
+                  return GlucoseReadingTile(
+                    reading: reading,
+                    onDelete: () =>
+                        confirmAndDeleteGlucoseReading(context, reading),
+                  );
                 },
               ),
             ),
