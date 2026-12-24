@@ -10,6 +10,7 @@
 /// account's password is never re-validated against the policy.
 abstract final class AppValidators {
   static const int minPasswordLength = 8;
+  static const int maxPasswordLength = 128;
   static const int otpLength = 6;
   static const double minGlucoseMgDl = 20.0;
   static const double maxGlucoseMgDl = 600.0;
@@ -40,6 +41,8 @@ abstract final class AppValidators {
 
   static const String passwordTooShort =
       'Password must be at least 8 characters';
+  static const String passwordTooLong =
+      'Password must be at most 128 characters';
   static const String passwordNeedsLowercase =
       'Password must include a lowercase letter (a-z)';
   static const String passwordNeedsUppercase =
@@ -85,6 +88,7 @@ abstract final class AppValidators {
   static String? newPassword(String? value) {
     if (value == null || value.isEmpty) return 'Please create a password';
     if (value.length < minPasswordLength) return passwordTooShort;
+    if (value.length > maxPasswordLength) return passwordTooLong;
     if (!_lowercase.hasMatch(value)) return passwordNeedsLowercase;
     if (!_uppercase.hasMatch(value)) return passwordNeedsUppercase;
     if (!_digit.hasMatch(value)) return passwordNeedsDigit;

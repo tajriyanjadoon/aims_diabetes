@@ -38,8 +38,17 @@ class ApiClient {
         final requestPath = err.requestOptions.path;
         final isAuthEndpoint = requestPath.contains('/auth/');
 
-        // If not a 401 or already calling an auth endpoint, pass through
+        // If not a 401 or already calling an auth endpoint (login, register,
+        // refresh, logout, etc.), pass through without attempting refresh.
         if (err.response?.statusCode != 401 || isAuthEndpoint) {
+          return handler.next(err);
+        }
+
+        // Terminal guard: if this request was already retried once, do not
+        // attempt another refresh — clear local tokens and expire the session.
+        if (err.requestOptions.extra[_retriedExtraKey] == true) {
+          await _tokens.clear();
+          _onSessionExpired();
           return handler.next(err);
         }
 
@@ -50,31 +59,57 @@ class ApiClient {
           return handler.next(err);
         }
 
-        try {
-          // Use a clean, non-intercepted Dio instance for the refresh call to prevent recursion
-          final refreshDio = Dio(BaseOptions(
-            baseUrl: AppConstants.apiBaseUrl,
-            connectTimeout: AppConstants.connectTimeout,
-            receiveTimeout: AppConstants.receiveTimeout,
-          ));
+        // Use a clean, non-intercepted Dio instance sharing the underlying
+        // HTTP adapter for both the refresh call and the single retry so a
+        // failing retry cannot re-enter _dio's QueuedInterceptorsWrapper and
+        // stall _errorQueue.
+        final refreshDio = Dio(_dio.options.copyWith())
+          ..httpClientAdapter = _dio.httpClientAdapter;
 
+        String newAccess;
+        try {
           final response = await refreshDio.post(
             '/auth/refresh',
             data: {'refresh_token': refreshToken},
           );
 
           final data = response.data;
-          final newAccess = data['access_token'] as String;
+          newAccess = data['access_token'] as String;
           final newRefresh = (data['refresh_token'] as String?) ?? refreshToken;
 
           await _tokens.save(access: newAccess, refresh: newRefresh);
+        } on DioException catch (refreshErr) {
+          final isTransient = refreshErr.response == null ||
+              refreshErr.response?.statusCode == 429;
+          if (isTransient) {
+            return handler.next(refreshErr);
+          }
+          await _tokens.clear();
+          _onSessionExpired();
+          return handler.next(err);
+        } catch (_) {
+          await _tokens.clear();
+          _onSessionExpired();
+          return handler.next(err);
+        }
 
-          // Retry the original request with the renewed access token
-          final retryOptions = err.requestOptions;
-          retryOptions.headers['Authorization'] = 'Bearer $newAccess';
+        // Mark and retry the original request once with the renewed access token.
+        final retryOptions = err.requestOptions;
+        retryOptions.extra = <String, dynamic>{
+          ...retryOptions.extra,
+          _retriedExtraKey: true,
+        };
+        retryOptions.headers['Authorization'] = 'Bearer $newAccess';
 
-          final clonedResponse = await _dio.fetch(retryOptions);
+        try {
+          final clonedResponse = await refreshDio.fetch(retryOptions);
           return handler.resolve(clonedResponse);
+        } on DioException catch (retryErr) {
+          if (retryErr.response?.statusCode == 401) {
+            await _tokens.clear();
+            _onSessionExpired();
+          }
+          return handler.next(retryErr);
         } catch (_) {
           await _tokens.clear();
           _onSessionExpired();
@@ -83,6 +118,8 @@ class ApiClient {
       },
     ));
   }
+
+  static const String _retriedExtraKey = '__retried__';
 
   late final Dio _dio;
   final TokenStorage _tokens;

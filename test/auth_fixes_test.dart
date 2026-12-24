@@ -356,6 +356,28 @@ void main() {
       expect(AppValidators.newPassword('Ta@1abcd'), isNull); // exactly 8
     });
 
+    test('Enforces 8 to 128 character length boundaries', () {
+      final sevenChars = 'Ta@1abc'; // 7 chars
+      final eightChars = 'Ta@1abcd'; // 8 chars
+      final max128Chars = 'Ta@1${'a' * 124}'; // 128 chars, meets all rules
+      final max128MissingSpecial = 'Ta11${'a' * 124}'; // 128 chars, missing special
+      final over129Chars = 'Ta@1${'a' * 125}'; // 129 chars
+
+      expect(sevenChars.length, 7);
+      expect(eightChars.length, 8);
+      expect(max128Chars.length, 128);
+      expect(over129Chars.length, 129);
+
+      expect(AppValidators.newPassword(sevenChars), AppValidators.passwordTooShort);
+      expect(AppValidators.newPassword(eightChars), isNull);
+      expect(AppValidators.newPassword(max128Chars), isNull);
+      expect(
+        AppValidators.newPassword(max128MissingSpecial),
+        AppValidators.passwordNeedsSpecial,
+      );
+      expect(AppValidators.newPassword(over129Chars), AppValidators.passwordTooLong);
+    });
+
     test('Whitespace does not count as a special character', () {
       expect(AppValidators.newPassword('Tajriyan 2026'), AppValidators.passwordNeedsSpecial);
       expect(AppValidators.newPassword('Taj riyan@2026'), isNull);
