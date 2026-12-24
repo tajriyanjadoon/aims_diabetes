@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/profile_enum_mapper.dart';
 import '../../models/user_model.dart';
 import '../common/status_pill.dart';
 
@@ -48,9 +49,7 @@ class HealthProfileCard extends StatelessWidget {
 
     final ageText = user?.age != null ? '${user!.age} years' : '—';
     final genderText =
-        (user?.gender != null && user!.gender!.trim().isNotEmpty)
-            ? user!.gender!.trim()
-            : '—';
+        ProfileEnumMapper.genderToDisplay(user?.gender) ?? '—';
     final heightText =
         user?.heightCm != null ? '${_formatMetric(user!.heightCm!)} cm' : '—';
     final weightText =

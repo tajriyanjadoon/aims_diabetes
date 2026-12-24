@@ -216,6 +216,20 @@ class MockAuthService implements AuthService {
   }
 
   @override
+  Future<UserModel> getCurrentUser() async {
+    await _delay();
+    if (simulateError) {
+      throw ApiException('Unable to load user profile right now.', statusCode: 500);
+    }
+    if (_currentUser != null) return _currentUser!;
+    if (await hasSession()) {
+      _currentUser = dummyUser;
+      return dummyUser;
+    }
+    throw ApiException('No active session.', statusCode: 401);
+  }
+
+  @override
   Future<bool> hasSession() async {
     if (_tokenStorage != null) {
       final token = await _tokenStorage.readAccess();

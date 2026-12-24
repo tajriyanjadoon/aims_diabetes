@@ -8,7 +8,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:aims_diabetes/core/network/api_client.dart';
 import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/network/token_storage.dart';
+import 'package:aims_diabetes/core/utils/profile_enum_mapper.dart';
 import 'package:aims_diabetes/models/user_model.dart';
+import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/services/auth_service.dart';
 
 // In-memory fake secure storage for test isolation
@@ -557,6 +559,172 @@ void main() {
       expect(sessionExpiredCalls, 0);
       expect(await tokenStorage.readAccess(), 'valid_access');
       expect(await tokenStorage.readRefresh(), 'valid_refresh');
+    });
+  });
+
+  group('AuthService profile hydration & enum slug mapping', () {
+    late TokenStorage tokenStorage;
+    late int sessionExpiredCalls;
+    late ApiClient apiClient;
+    late AuthService authService;
+
+    setUp(() {
+      tokenStorage = TokenStorage(storage: FakeSecureStorage());
+      sessionExpiredCalls = 0;
+      apiClient = ApiClient(tokenStorage, () => sessionExpiredCalls++);
+      authService = AuthService(apiClient, tokenStorage);
+    });
+
+    test('getCurrentUser calls GET /users/me with Bearer token and parses UserModel', () async {
+      await tokenStorage.save(access: 'stored_access', refresh: 'stored_refresh');
+      final adapter = _StubHttpClientAdapter((options) {
+        return _jsonBody({
+          'id': 7,
+          'name': 'Sara Ahmed',
+          'email': 'sara@example.com',
+          'age': 32,
+          'gender': 'female',
+          'height_cm': 165.0,
+          'weight_kg': 68.0,
+          'diabetes_type': 'type1',
+          'bmi': 25.0,
+          'bmi_category': 'Overweight',
+          'created_at': '2026-10-22T20:15:00',
+        }, 200);
+      });
+      apiClient.rawDio.httpClientAdapter = adapter;
+
+      final provider = AuthProvider(authService);
+      await provider.initialize();
+
+      expect(adapter.requests, hasLength(1));
+      expect(adapter.requests.single.method, 'GET');
+      expect(adapter.requests.single.path, '/users/me');
+      expect(
+        adapter.requests.single.headers['Authorization'],
+        'Bearer stored_access',
+      );
+      expect(provider.isAuthenticated, isTrue);
+      expect(provider.currentUser?.name, 'Sara Ahmed');
+      expect(provider.currentUser?.gender, 'female');
+      expect(provider.currentUser?.diabetesType, 'type1');
+    });
+
+    test('initialize() clears TokenStorage on 401 from GET /users/me + refresh, but preserves tokens on network timeout', () async {
+      // 1. Network timeout preserves stored tokens and does not log out.
+      await tokenStorage.save(access: 'stored_access', refresh: 'stored_refresh');
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter((options) {
+        throw DioException.connectionTimeout(
+          timeout: const Duration(seconds: 10),
+          requestOptions: options,
+        );
+      });
+
+      final offlineProvider = AuthProvider(authService);
+      await offlineProvider.initialize();
+
+      expect(offlineProvider.isAuthenticated, isTrue);
+      expect(offlineProvider.currentUser, isNull);
+      expect(offlineProvider.errorMessage, contains('timed out'));
+      expect(await tokenStorage.readAccess(), 'stored_access');
+      expect(await tokenStorage.readRefresh(), 'stored_refresh');
+      expect(sessionExpiredCalls, 0);
+
+      // 2. Terminal 401 clears stored tokens and leaves user unauthenticated.
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter((options) {
+        return _jsonBody({'detail': 'Token revoked'}, 401);
+      });
+
+      final revokedProvider = AuthProvider(authService);
+      await revokedProvider.initialize();
+
+      expect(revokedProvider.isAuthenticated, isFalse);
+      expect(revokedProvider.currentUser, isNull);
+      expect(await tokenStorage.readAccess(), isNull);
+      expect(await tokenStorage.readRefresh(), isNull);
+    });
+
+    test('updateProfile converts UI display labels to backend slugs on PUT /users/me', () async {
+      await tokenStorage.save(access: 'stored_access', refresh: 'stored_refresh');
+      final adapter = _StubHttpClientAdapter((options) {
+        final body = options.data as Map<String, dynamic>;
+        return _jsonBody({
+          'id': 7,
+          'name': body['name'] ?? 'Sara Ahmed',
+          'email': body['email'] ?? 'sara@example.com',
+          'gender': body['gender'],
+          'diabetes_type': body['diabetes_type'],
+          'created_at': '2026-10-22T20:15:00',
+        }, 200);
+      });
+      apiClient.rawDio.httpClientAdapter = adapter;
+
+      final updated = await authService.updateProfile(
+        name: 'Sara Ahmed',
+        email: 'sara@example.com',
+        gender: 'Female',
+        diabetesType: 'Type 1',
+      );
+
+      expect(adapter.requests, hasLength(1));
+      final req = adapter.requests.single;
+      expect(req.method, 'PUT');
+      expect(req.path, '/users/me');
+      final body = req.data as Map<String, dynamic>;
+      expect(body['gender'], 'female');
+      expect(body['diabetes_type'], 'type1');
+      expect(updated.gender, 'female');
+      expect(updated.diabetesType, 'type1');
+
+      // Unknown or null values are safely omitted from the PUT payload.
+      adapter.requests.clear();
+      await authService.updateProfile(
+        name: 'Sara Ahmed',
+        gender: 'unexpected-value',
+        diabetesType: null,
+      );
+      final unknownBody = adapter.requests.single.data as Map<String, dynamic>;
+      expect(unknownBody.containsKey('gender'), isFalse);
+      expect(unknownBody.containsKey('diabetes_type'), isFalse);
+    });
+
+    test('ProfileEnumMapper maps all gender and diabetes_type pairs bidirectionally and handles null/unknown safely', () {
+      const genderPairs = <String, String>{
+        'Male': 'male',
+        'Female': 'female',
+        'Other': 'other',
+      };
+      for (final entry in genderPairs.entries) {
+        expect(ProfileEnumMapper.genderToApi(entry.key), entry.value);
+        expect(ProfileEnumMapper.genderToDisplay(entry.value), entry.key);
+        expect(ProfileEnumMapper.genderToDisplay(entry.key), entry.key);
+      }
+
+      const diabetesPairs = <String, String>{
+        'Type 1': 'type1',
+        'Type 2': 'type2',
+        'Gestational': 'gestational',
+        'Prediabetes': 'prediabetes',
+        'None': 'none',
+        'Other': 'other',
+      };
+      for (final entry in diabetesPairs.entries) {
+        expect(ProfileEnumMapper.diabetesTypeToApi(entry.key), entry.value);
+        expect(ProfileEnumMapper.diabetesTypeToDisplay(entry.value), entry.key);
+        expect(ProfileEnumMapper.diabetesTypeToDisplay(entry.key), entry.key);
+      }
+
+      expect(ProfileEnumMapper.genderToApi(null), isNull);
+      expect(ProfileEnumMapper.genderToApi('  '), isNull);
+      expect(ProfileEnumMapper.genderToApi('alien'), isNull);
+      expect(ProfileEnumMapper.genderToDisplay(null), isNull);
+      expect(ProfileEnumMapper.genderToDisplay('  '), isNull);
+      expect(ProfileEnumMapper.genderToDisplay('custom'), 'custom');
+
+      expect(ProfileEnumMapper.diabetesTypeToApi(null), isNull);
+      expect(ProfileEnumMapper.diabetesTypeToApi('unknown'), isNull);
+      expect(ProfileEnumMapper.diabetesTypeToDisplay(null), isNull);
+      expect(ProfileEnumMapper.diabetesTypeToDisplay('custom'), 'custom');
     });
   });
 }

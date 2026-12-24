@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:aims_diabetes/core/dummy_data/dummy_user.dart';
 import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
+import 'package:aims_diabetes/core/utils/profile_enum_mapper.dart';
 import 'package:aims_diabetes/models/user_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/screens/profile/edit_profile_screen.dart';
@@ -15,11 +16,12 @@ import 'package:aims_diabetes/widgets/common/primary_button.dart';
 
 class _RecordingAuthService implements AuthService {
   _RecordingAuthService({
+    UserModel? initialUser,
     this.errorToThrow,
     this.pendingCompleter,
-  });
+  }) : _user = initialUser ?? dummyUser;
 
-  UserModel _user = dummyUser;
+  UserModel _user;
   Exception? errorToThrow;
   Completer<UserModel>? pendingCompleter;
 
@@ -31,6 +33,9 @@ class _RecordingAuthService implements AuthService {
   double? lastHeightCm;
   double? lastWeightKg;
   String? lastDiabetesType;
+
+  @override
+  Future<UserModel> getCurrentUser() async => _user;
 
   @override
   Future<bool> hasSession() async => true;
@@ -317,6 +322,73 @@ void main() {
 
       expect(find.text('Profile update failed'), findsOneWidget);
       expect(find.byType(EditProfileScreen), findsOneWidget);
+    });
+
+    testWidgets('maps backend slugs (female, type1) to display labels and highlights them in pickers', (tester) async {
+      final backendSlugUser = dummyUser.copyWith(
+        gender: 'female',
+        diabetesType: 'type1',
+      );
+      final service = _RecordingAuthService(initialUser: backendSlugUser);
+      final auth = AuthProvider(service);
+      await auth.initialize();
+
+      await tester.pumpWidget(_wrapWithProvider(auth));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Female'), findsOneWidget);
+      expect(find.text('Type 1'), findsOneWidget);
+      expect(find.text('female'), findsNothing);
+      expect(find.text('type1'), findsNothing);
+
+      // Opening Gender picker highlights 'Female' as selected.
+      await tester.ensureVisible(
+        find.byKey(const Key('edit_profile_gender_field')),
+      );
+      await tester.tap(find.byKey(const Key('edit_profile_gender_field')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      await tester.tap(find.text('Female').last);
+      await tester.pumpAndSettle();
+
+      // Opening Diabetes type picker highlights 'Type 1' as selected.
+      await tester.ensureVisible(
+        find.byKey(const Key('edit_profile_diabetes_type_field')),
+      );
+      await tester.tap(
+        find.byKey(const Key('edit_profile_diabetes_type_field')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(find.text('None'), findsOneWidget);
+      await tester.tap(find.text('Type 1').last);
+      await tester.pumpAndSettle();
+
+      // Verify ProfileEnumMapper constants back the picker options.
+      expect(EditProfileScreen.genderOptions, ProfileEnumMapper.genderOptions);
+      expect(
+        EditProfileScreen.diabetesTypeOptions,
+        ProfileEnumMapper.diabetesTypeOptions,
+      );
+    });
+
+    testWidgets('handles null and unknown backend gender/diabetesType safely without crashing', (tester) async {
+      const userWithUnknowns = UserModel(
+        id: 9,
+        name: 'Alex Test',
+        email: 'alex@example.com',
+        gender: null,
+        diabetesType: 'legacy_custom',
+      );
+      final service = _RecordingAuthService(initialUser: userWithUnknowns);
+      final auth = AuthProvider(service);
+      await auth.initialize();
+
+      await tester.pumpWidget(_wrapWithProvider(auth));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Select'), findsOneWidget);
+      expect(find.text('legacy_custom'), findsOneWidget);
     });
 
     testWidgets('guards against missing AuthProvider without throwing', (tester) async {

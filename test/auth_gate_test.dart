@@ -26,6 +26,15 @@ class StubAuthService implements AuthService {
   int logoutCount = 0;
 
   @override
+  Future<UserModel> getCurrentUser() async {
+    return const UserModel(
+      id: 1,
+      name: 'Test Patient',
+      email: 'patient@example.com',
+    );
+  }
+
+  @override
   Future<bool> hasSession() async {
     session = initialSession;
     return session;
