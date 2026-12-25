@@ -35,6 +35,13 @@ class FakeAuthService implements AuthService {
   }
 
   @override
+  Future<UserModel> getCurrentUser() async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return mockUser ??
+        const UserModel(id: 1, name: 'Test User', email: 'test@example.com');
+  }
+
+  @override
   Future<UserModel> login({
     required String email,
     required String password,

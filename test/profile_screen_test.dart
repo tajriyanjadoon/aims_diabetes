@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:aims_diabetes/core/dummy_data/dummy_user.dart';
 import 'package:aims_diabetes/core/routes/auth_gate.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
+import 'package:aims_diabetes/models/user_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/providers/settings_provider.dart';
@@ -213,6 +214,33 @@ void main() {
       expect(auth.isAuthenticated, isFalse);
       expect(settings.glucoseUnit, 'mg/dL');
       expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('HealthProfileCard displays mapped gender label when user stores backend slug', (tester) async {
+      const backendSlugUser = UserModel(
+        id: 5,
+        name: 'Hina Khan',
+        email: 'hina@example.com',
+        age: 28,
+        gender: 'female',
+        diabetesType: 'type1',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: HealthProfileCard(
+              user: backendSlugUser,
+              onEditTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Female'), findsOneWidget);
+      expect(find.text('female'), findsNothing);
     });
 
     testWidgets('guards against missing providers without throwing', (tester) async {

@@ -10,9 +10,19 @@ class FakeAuthService implements AuthService {
   bool sessionExists = false;
   UserModel? mockUser;
   Exception? errorToThrow;
+  Exception? getCurrentUserError;
   int loginCalls = 0;
   int registerCalls = 0;
   int logoutCalls = 0;
+  int getCurrentUserCalls = 0;
+
+  @override
+  Future<UserModel> getCurrentUser() async {
+    getCurrentUserCalls++;
+    if (getCurrentUserError != null) throw getCurrentUserError!;
+    if (errorToThrow != null) throw errorToThrow!;
+    return mockUser ?? const UserModel(id: 1, name: 'Test User', email: 'test@example.com');
+  }
 
   @override
   Future<bool> hasSession() async {
@@ -114,8 +124,9 @@ void main() {
       expect(authProvider.errorMessage, isNull);
     });
 
-    test('initialize() detects existing session and updates state', () async {
+    test('initialize() detects existing session, calls getCurrentUser, and populates currentUser', () async {
       fakeService.sessionExists = true;
+      fakeService.mockUser = sampleUser;
 
       var notified = false;
       authProvider.addListener(() => notified = true);
@@ -124,16 +135,55 @@ void main() {
 
       expect(authProvider.isCheckingSession, isFalse);
       expect(authProvider.isAuthenticated, isTrue);
+      expect(fakeService.getCurrentUserCalls, 1);
+      expect(authProvider.currentUser?.id, sampleUser.id);
+      expect(authProvider.currentUser?.name, sampleUser.name);
+      expect(authProvider.errorMessage, isNull);
       expect(notified, isTrue);
     });
 
-    test('initialize() handles session absence gracefully', () async {
+    test('initialize() clears auth and logs out when getCurrentUser throws 401', () async {
+      fakeService.sessionExists = true;
+      fakeService.getCurrentUserError =
+          ApiException('Session expired', statusCode: 401);
+
+      await authProvider.initialize();
+
+      expect(authProvider.isCheckingSession, isFalse);
+      expect(authProvider.isAuthenticated, isFalse);
+      expect(authProvider.currentUser, isNull);
+      expect(fakeService.getCurrentUserCalls, 1);
+      expect(fakeService.logoutCalls, 1);
+      expect(authProvider.errorMessage, 'Session expired');
+    });
+
+    test('initialize() preserves session and sets errorMessage on transient network error', () async {
+      fakeService.sessionExists = true;
+      fakeService.getCurrentUserError =
+          ApiException('Cannot reach the server. Check your connection.');
+
+      await authProvider.initialize();
+
+      expect(authProvider.isCheckingSession, isFalse);
+      expect(authProvider.isAuthenticated, isTrue);
+      expect(authProvider.currentUser, isNull);
+      expect(fakeService.getCurrentUserCalls, 1);
+      expect(fakeService.logoutCalls, 0);
+      expect(
+        authProvider.errorMessage,
+        'Cannot reach the server. Check your connection.',
+      );
+    });
+
+    test('initialize() handles session absence gracefully without calling getCurrentUser', () async {
       fakeService.sessionExists = false;
 
       await authProvider.initialize();
 
       expect(authProvider.isCheckingSession, isFalse);
       expect(authProvider.isAuthenticated, isFalse);
+      expect(authProvider.currentUser, isNull);
+      expect(fakeService.getCurrentUserCalls, 0);
     });
 
     test('login() updates user, sets authenticated, and notifies listeners', () async {

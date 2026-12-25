@@ -1,6 +1,7 @@
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/token_storage.dart';
+import '../core/utils/profile_enum_mapper.dart';
 import '../models/user_model.dart';
 
 /// Service responsible for authentication and identity against the FastAPI backend.
@@ -115,6 +116,17 @@ class AuthService {
     }
   }
 
+  /// Fetches the signed-in user's profile from `GET /users/me`.
+  Future<UserModel> getCurrentUser() async {
+    final response = await _apiClient.get('/users/me');
+
+    if (response is! Map<String, dynamic>) {
+      throw ApiException('Unexpected response format from profile endpoint');
+    }
+
+    return UserModel.fromJson(response);
+  }
+
   /// Updates the signed-in user's profile fields and returns the updated [UserModel].
   Future<UserModel> updateProfile({
     String? name,
@@ -125,14 +137,16 @@ class AuthService {
     double? weightKg,
     String? diabetesType,
   }) async {
+    final apiGender = ProfileEnumMapper.genderToApi(gender);
+    final apiDiabetesType = ProfileEnumMapper.diabetesTypeToApi(diabetesType);
     final payload = <String, dynamic>{
       'name': ?name,
       'email': ?email,
       'age': ?age,
-      'gender': ?gender,
+      'gender': ?apiGender,
       'height_cm': ?heightCm,
       'weight_kg': ?weightKg,
-      'diabetes_type': ?diabetesType,
+      'diabetes_type': ?apiDiabetesType,
     };
 
     final response = await _apiClient.put(

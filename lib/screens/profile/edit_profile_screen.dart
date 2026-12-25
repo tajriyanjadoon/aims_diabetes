@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/profile_enum_mapper.dart';
 import '../../core/utils/validators.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
@@ -18,19 +19,10 @@ import '../../widgets/profile/profile_picker_field.dart';
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
 
-  static const List<String> genderOptions = <String>[
-    'Male',
-    'Female',
-    'Other',
-  ];
+  static const List<String> genderOptions = ProfileEnumMapper.genderOptions;
 
-  static const List<String> diabetesTypeOptions = <String>[
-    'Type 1',
-    'Type 2',
-    'Gestational',
-    'Prediabetes',
-    'Other',
-  ];
+  static const List<String> diabetesTypeOptions =
+      ProfileEnumMapper.diabetesTypeOptions;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -63,8 +55,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (user.weightKg != null) {
         _weightController.text = _formatNumber(user.weightKg!);
       }
-      _selectedGender = user.gender;
-      _selectedDiabetesType = user.diabetesType;
+      _selectedGender = ProfileEnumMapper.genderToDisplay(user.gender);
+      _selectedDiabetesType =
+          ProfileEnumMapper.diabetesTypeToDisplay(user.diabetesType);
     }
     _nameController.addListener(_onNameChanged);
   }

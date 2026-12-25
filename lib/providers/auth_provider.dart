@@ -63,16 +63,47 @@ class AuthProvider extends ChangeNotifier {
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  /// Called once during app startup to check if a stored session exists in secure storage.
+  /// Called once during app startup to check if a stored session exists in
+  /// secure storage and, if so, hydrate [currentUser] from the backend.
   Future<void> initialize() async {
     _isCheckingSession = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _isAuthenticated = await _service.hasSession();
+      final hasStoredSession = await _service.hasSession();
+      if (!hasStoredSession) {
+        _isAuthenticated = false;
+        _currentUser = null;
+        return;
+      }
+
+      try {
+        _currentUser = await _service.getCurrentUser();
+        _isAuthenticated = true;
+      } on ApiException catch (e) {
+        if (e.isUnauthorized) {
+          try {
+            await _service.logout();
+          } catch (_) {
+            // Best-effort token cleanup on unauthorized startup check.
+          }
+          _isAuthenticated = false;
+          _currentUser = null;
+          _errorMessage = e.message;
+        } else {
+          // Transient / network / rate-limit / server failure: preserve the
+          // stored session instead of logging the user out.
+          _isAuthenticated = true;
+          _errorMessage = e.message;
+        }
+      } catch (e) {
+        _isAuthenticated = true;
+        _errorMessage = e.toString();
+      }
     } catch (e) {
       _isAuthenticated = false;
+      _currentUser = null;
       _errorMessage = e is ApiException ? e.message : e.toString();
     } finally {
       _isCheckingSession = false;
