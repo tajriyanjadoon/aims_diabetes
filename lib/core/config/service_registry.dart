@@ -1,12 +1,15 @@
 import 'package:flutter/foundation.dart';
 
 import '../../services/api_glucose_service.dart';
+import '../../services/api_water_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/glucose_service.dart';
 import '../../services/mock_auth_service.dart';
 import '../../services/mock_glucose_service.dart';
 import '../../services/mock_password_reset_service.dart';
+import '../../services/mock_water_service.dart';
 import '../../services/password_reset_service.dart';
+import '../../services/water_service.dart';
 import '../network/api_client.dart';
 import '../network/token_storage.dart';
 import 'app_config.dart';
@@ -68,6 +71,7 @@ class ServiceRegistry {
     AppModule.auth,
     AppModule.passwordReset,
     AppModule.glucose,
+    AppModule.water,
   };
 
   /// Idempotently constructs the single shared [TokenStorage] and [ApiClient]
@@ -132,6 +136,11 @@ class ServiceRegistry {
   GlucoseService glucoseService() => useReal(AppModule.glucose)
       ? ApiGlucoseService(apiClient)
       : MockGlucoseService();
+
+  /// Returns the active [WaterService] implementation based on [useReal].
+  WaterService waterService() => useReal(AppModule.water)
+      ? ApiWaterService(apiClient)
+      : MockWaterService();
 
   void _dispatchSessionExpired() => onSessionExpired?.call();
 }
