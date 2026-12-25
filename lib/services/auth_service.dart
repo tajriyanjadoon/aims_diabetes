@@ -1,6 +1,7 @@
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/token_storage.dart';
+import '../core/utils/profile_enum_mapper.dart';
 import '../models/user_model.dart';
 
 /// Service responsible for authentication and identity against the FastAPI backend.
@@ -86,17 +87,78 @@ class AuthService {
   /// Changes the user's password using [currentPassword] and [newPassword].
   ///
   /// This protected endpoint automatically includes the Bearer access token.
+  /// When the backend returns a freshly issued token pair (Phase 2 session
+  /// revocation), persists it so the current device stays logged in while other
+  /// devices are invalidated.
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _apiClient.post(
+    final response = await _apiClient.post(
       '/auth/change-password',
       data: {
         'current_password': currentPassword,
         'new_password': newPassword,
       },
     );
+
+    if (response is Map) {
+      final accessToken = response['access_token'];
+      final refreshToken = response['refresh_token'];
+      if (accessToken is String && accessToken.isNotEmpty) {
+        await _tokenStorage.save(
+          access: accessToken,
+          refresh: refreshToken is String && refreshToken.isNotEmpty
+              ? refreshToken
+              : null,
+        );
+      }
+    }
+  }
+
+  /// Fetches the signed-in user's profile from `GET /users/me`.
+  Future<UserModel> getCurrentUser() async {
+    final response = await _apiClient.get('/users/me');
+
+    if (response is! Map<String, dynamic>) {
+      throw ApiException('Unexpected response format from profile endpoint');
+    }
+
+    return UserModel.fromJson(response);
+  }
+
+  /// Updates the signed-in user's profile fields and returns the updated [UserModel].
+  Future<UserModel> updateProfile({
+    String? name,
+    String? email,
+    int? age,
+    String? gender,
+    double? heightCm,
+    double? weightKg,
+    String? diabetesType,
+  }) async {
+    final apiGender = ProfileEnumMapper.genderToApi(gender);
+    final apiDiabetesType = ProfileEnumMapper.diabetesTypeToApi(diabetesType);
+    final payload = <String, dynamic>{
+      'name': ?name,
+      'email': ?email,
+      'age': ?age,
+      'gender': ?apiGender,
+      'height_cm': ?heightCm,
+      'weight_kg': ?weightKg,
+      'diabetes_type': ?apiDiabetesType,
+    };
+
+    final response = await _apiClient.put(
+      '/users/me',
+      data: payload,
+    );
+
+    if (response is! Map<String, dynamic>) {
+      throw ApiException('Unexpected response format from profile endpoint');
+    }
+
+    return UserModel.fromJson(response);
   }
 
   /// Checks if an active session exists (i.e. access token is present).
@@ -105,9 +167,20 @@ class AuthService {
     return token != null && token.isNotEmpty;
   }
 
-  /// Logs out by clearing all stored JWT credentials from device secure storage.
+  /// Revokes the active session server-side (best-effort) and then clears all
+  /// stored JWT credentials from device secure storage.
   Future<void> logout() async {
-    await _tokenStorage.clear();
+    try {
+      final access = await _tokenStorage.readAccess();
+      if (access != null && access.isNotEmpty) {
+        await _apiClient.post('/auth/logout');
+      }
+    } catch (_) {
+      // Best-effort server logout: ignore offline, 401, timeout, or any other
+      // failure so local logout always proceeds.
+    } finally {
+      await _tokenStorage.clear();
+    }
   }
 
   /// Helper to extract tokens from authentication payload, save them, and parse the user.
