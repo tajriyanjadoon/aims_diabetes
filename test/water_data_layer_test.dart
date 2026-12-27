@@ -1,5 +1,6 @@
 import 'package:aims_diabetes/core/dummy_data/dummy_water.dart';
 import 'package:aims_diabetes/core/network/api_exception.dart';
+import 'package:aims_diabetes/core/utils/validators.dart';
 import 'package:aims_diabetes/models/water_model.dart';
 import 'package:aims_diabetes/services/mock_water_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +266,62 @@ void main() {
       await expectLater(
         service.deleteWater(1),
         throwsA(isA<ApiException>()),
+      );
+    });
+  });
+
+  group('AppValidators.waterRecordedAt', () {
+    final now = DateTime.utc(2026, 11, 30, 14, 0, 0);
+
+    test('accepts now and timestamps within the last 24 hours', () {
+      expect(AppValidators.waterRecordedAt(now, now: now), isNull);
+      expect(
+        AppValidators.waterRecordedAt(
+          now.subtract(const Duration(hours: 2)),
+          now: now,
+        ),
+        isNull,
+      );
+      expect(
+        AppValidators.waterRecordedAt(
+          now.subtract(const Duration(hours: 24)),
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects future timestamps', () {
+      expect(
+        AppValidators.waterRecordedAt(
+          now.add(const Duration(minutes: 1)),
+          now: now,
+        ),
+        AppValidators.waterFutureTimeError,
+      );
+      expect(
+        AppValidators.waterRecordedAt(
+          now.add(const Duration(hours: 2)),
+          now: now,
+        ),
+        AppValidators.waterFutureTimeError,
+      );
+    });
+
+    test('rejects timestamps older than 24 hours', () {
+      expect(
+        AppValidators.waterRecordedAt(
+          now.subtract(const Duration(hours: 24, minutes: 1)),
+          now: now,
+        ),
+        AppValidators.waterTooOldTimeError,
+      );
+      expect(
+        AppValidators.waterRecordedAt(
+          now.subtract(const Duration(hours: 25)),
+          now: now,
+        ),
+        AppValidators.waterTooOldTimeError,
       );
     });
   });

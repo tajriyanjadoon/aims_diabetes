@@ -202,7 +202,11 @@ class _WaterScreenState extends State<WaterScreen> {
                   color: colors.borderSubtle,
                 ),
                 itemBuilder: (context, index) {
-                  return WaterLogTile(log: logs[index]);
+                  final log = logs[index];
+                  return WaterLogTile(
+                    log: log,
+                    onDelete: () => confirmAndDeleteWaterEntry(context, log),
+                  );
                 },
               ),
             ),

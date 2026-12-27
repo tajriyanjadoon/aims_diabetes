@@ -16,10 +16,14 @@ class AddWaterScreen extends StatefulWidget {
   const AddWaterScreen({
     super.key,
     this.initialCustomMode = false,
+    this.clock,
   });
 
   /// When `true`, opens with the "Custom" chip selected and focuses the input.
   final bool initialCustomMode;
+
+  /// Optional clock override for deterministic time validation in tests.
+  final DateTime Function()? clock;
 
   @override
   State<AddWaterScreen> createState() => _AddWaterScreenState();
@@ -35,6 +39,9 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
   int? _selectedPreset;
   TimeOfDay? _pickedTime;
   String? _amountError;
+  String? _timeError;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
 
   @override
   void initState() {
@@ -64,23 +71,36 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
     return '$hour12:$minute $period';
   }
 
-  DateTime _resolveRecordedAt() {
-    final now = DateTime.now();
+  DateTime _resolveRecordedAt({DateTime? now}) {
+    final ref = now ?? _now();
     final time = _pickedTime;
-    if (time == null) return now;
-    return DateTime(now.year, now.month, now.day, time.hour, time.minute);
+    if (time == null) return ref;
+    return DateTime(ref.year, ref.month, ref.day, time.hour, time.minute);
   }
 
   Future<void> _pickTime() async {
     FocusScope.of(context).unfocus();
 
+    final now = _now();
     final picked = await showTimePicker(
       context: context,
-      initialTime: _pickedTime ?? TimeOfDay.now(),
+      initialTime: _pickedTime ?? TimeOfDay.fromDateTime(now),
     );
     if (picked == null || !mounted) return;
 
-    setState(() => _pickedTime = picked);
+    final checkNow = _now();
+    final candidate = DateTime(
+      checkNow.year,
+      checkNow.month,
+      checkNow.day,
+      picked.hour,
+      picked.minute,
+    );
+    final timeError = AppValidators.waterRecordedAt(candidate, now: checkNow);
+    setState(() {
+      _pickedTime = picked;
+      _timeError = timeError;
+    });
   }
 
   void _selectPreset(int amountMl) {
@@ -112,25 +132,49 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
     });
   }
 
+  String _mapBackendErrorMessage(String? rawMessage) {
+    final trimmed = rawMessage?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return 'Unable to log water. Please try again.';
+    }
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('future')) {
+      return AppValidators.waterFutureTimeError;
+    }
+    if (lower.contains('24 hour') || lower.contains('older than 24')) {
+      return AppValidators.waterTooOldTimeError;
+    }
+    return trimmed;
+  }
+
   Future<void> _onSavePressed() async {
     final provider = context.read<WaterProvider>();
     if (provider.isSaving) return;
 
     FocusScope.of(context).unfocus();
 
-    final validationError =
-        AppValidators.waterAmountMl(_amountController.text);
-    if (validationError != null) {
-      setState(() => _amountError = validationError);
+    final now = _now();
+    final recordedAt = _resolveRecordedAt(now: now);
+    final amountError = AppValidators.waterAmountMl(_amountController.text);
+    final timeError = AppValidators.waterRecordedAt(recordedAt, now: now);
+
+    if (amountError != null || timeError != null) {
+      setState(() {
+        _amountError = amountError;
+        _timeError = timeError;
+      });
       return;
     }
 
-    setState(() => _amountError = null);
+    setState(() {
+      _amountError = null;
+      _timeError = null;
+    });
 
     final amountMl = int.parse(_amountController.text.trim());
     final ok = await provider.addWater(
       amountMl,
-      recordedAt: _resolveRecordedAt(),
+      recordedAt: recordedAt,
     );
 
     if (!mounted) return;
@@ -146,8 +190,11 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
         );
       Navigator.of(context).pop(true);
     } else {
-      final message =
-          provider.errorMessage ?? 'Unable to log water. Please try again.';
+      final message = _mapBackendErrorMessage(provider.errorMessage);
+      if (message == AppValidators.waterFutureTimeError ||
+          message == AppValidators.waterTooOldTimeError) {
+        setState(() => _timeError = message);
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -254,7 +301,10 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(AppRadius.sm),
                             border: Border.all(
-                              color: colors.borderDefault,
+                              color: (_timeError != null &&
+                                      _timeError!.isNotEmpty)
+                                  ? colors.dangerFill
+                                  : colors.borderDefault,
                               width: 1.5,
                             ),
                           ),
@@ -281,6 +331,16 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
                         ),
                       ),
                     ),
+                    if (_timeError != null && _timeError!.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        _timeError!,
+                        key: const Key('add_water_time_error'),
+                        style: AppTextStyles.captionDefault.copyWith(
+                          color: colors.dangerText,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

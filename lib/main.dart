@@ -30,6 +30,7 @@ void main() async {
   final passwordResetProvider =
       PasswordResetProvider(registry.passwordResetService());
   final glucoseProvider = GlucoseProvider(registry.glucoseService());
+  final waterProvider = WaterProvider(registry.waterService());
   registry.onSessionExpired = authProvider.onSessionExpired;
 
   runApp(
@@ -37,6 +38,7 @@ void main() async {
       authProvider: authProvider,
       passwordResetProvider: passwordResetProvider,
       glucoseProvider: glucoseProvider,
+      waterProvider: waterProvider,
     ),
   );
 

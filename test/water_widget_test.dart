@@ -1,4 +1,7 @@
+import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
+import 'package:aims_diabetes/core/utils/validators.dart';
+import 'package:aims_diabetes/models/water_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/providers/glucose_provider.dart';
@@ -10,9 +13,62 @@ import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_dashboard_service.dart';
 import 'package:aims_diabetes/services/mock_glucose_service.dart';
 import 'package:aims_diabetes/services/mock_water_service.dart';
+import 'package:aims_diabetes/services/water_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+class _SpyWaterService implements WaterService {
+  _SpyWaterService({
+    required List<WaterLog> initialLogs,
+    this.deleteError,
+    this.addError,
+  }) : _logs = List<WaterLog>.of(initialLogs);
+
+  final List<WaterLog> _logs;
+  final Exception? deleteError;
+  final Exception? addError;
+  final List<int> deletedIds = <int>[];
+
+  @override
+  Future<List<WaterLog>> getTodayLogs() async => List<WaterLog>.of(_logs);
+
+  @override
+  Future<List<WaterLog>> getRecentLogs() async => List<WaterLog>.of(_logs);
+
+  @override
+  Future<WaterLog> addWater({
+    required int amountMl,
+    DateTime? recordedAt,
+  }) async {
+    if (addError != null) throw addError!;
+    final created = WaterLog(
+      id: _logs.isEmpty ? 1 : _logs.first.id + 1,
+      userId: 'u1',
+      amountMl: amountMl,
+      recordedAt: recordedAt ?? DateTime.now(),
+    );
+    _logs.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<void> deleteWater(int id) async {
+    deletedIds.add(id);
+    if (deleteError != null) throw deleteError!;
+    _logs.removeWhere((l) => l.id == id);
+  }
+
+  @override
+  Future<WaterDailySummary> getDailySummary() async {
+    final total = _logs.fold<int>(0, (sum, l) => sum + l.amountMl);
+    return WaterDailySummary(
+      totalMl: total,
+      goalMl: 2000,
+      logsCount: _logs.length,
+    );
+  }
+}
 
 Widget _wrapWithWaterProvider(
   WaterProvider provider,
@@ -112,6 +168,84 @@ void main() {
         expect(find.text('73% of your daily goal · 1,450 mL'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'delete button opens confirmation dialog, cancels cleanly, and deletes entry with correct id on confirm',
+      (tester) async {
+        final now = DateTime.now();
+        final spy = _SpyWaterService(
+          initialLogs: [
+            WaterLog(id: 42, userId: 'u1', amountMl: 500, recordedAt: now),
+            WaterLog(id: 41, userId: 'u1', amountMl: 250, recordedAt: now),
+          ],
+        );
+        final provider = WaterProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithWaterProvider(provider, const WaterScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('water_delete_button_42')), findsOneWidget);
+        expect(find.byKey(const Key('water_delete_button_41')), findsOneWidget);
+
+        // Tap trash icon -> dialog appears; tapping Cancel does not delete.
+        await tester.tap(find.byKey(const Key('water_delete_button_42')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete entry?'), findsOneWidget);
+        expect(find.text("This can't be undone."), findsOneWidget);
+        await tester.tap(find.byKey(const Key('water_cancel_delete_button')));
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, isEmpty);
+        expect(provider.todayLogs, hasLength(2));
+
+        // Tap trash icon again -> confirm Delete calls deleteWater(42) and refreshes list.
+        await tester.tap(find.byKey(const Key('water_delete_button_42')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('water_confirm_delete_button')));
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [42]);
+        expect(provider.todayLogs, hasLength(1));
+        expect(provider.todayLogs.single.id, 41);
+        expect(provider.summary.totalMl, 250);
+        expect(find.byKey(const Key('water_delete_button_42')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'delete failure shows floating SnackBar and keeps entry in list',
+      (tester) async {
+        final spy = _SpyWaterService(
+          initialLogs: [
+            WaterLog(
+              id: 77,
+              userId: 'u1',
+              amountMl: 300,
+              recordedAt: DateTime.now(),
+            ),
+          ],
+          deleteError: ApiException('Could not delete water log', statusCode: 500),
+        );
+        final provider = WaterProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithWaterProvider(provider, const WaterScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('water_delete_button_77')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('water_confirm_delete_button')));
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [77]);
+        expect(find.text('Could not delete water log'), findsOneWidget);
+        expect(provider.todayLogs, hasLength(1));
+      },
+    );
   });
 
   group('AddWaterScreen validation & save flow', () {
@@ -193,6 +327,81 @@ void main() {
         expect(provider.summary.totalMl, 1700);
         expect(provider.summary.logsCount, 5);
         expect(find.text('85% of your daily goal · 1,700 mL'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'picking a future time shows inline error and blocks saving',
+      (tester) async {
+        final fixedNow = DateTime(2026, 11, 30, 10, 0); // 10:00 AM local
+        final service = MockWaterService(
+          initialLogs: const [],
+          simulatedDelay: Duration.zero,
+          clock: () => fixedNow,
+        );
+        final provider = WaterProvider(service);
+
+        await tester.pumpWidget(
+          _wrapWithWaterProvider(
+            provider,
+            MediaQuery(
+              data: const MediaQueryData(alwaysUse24HourFormat: false),
+              child: AddWaterScreen(clock: () => fixedNow),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open time picker (starts at 10:00 AM), switch to PM -> 10:00 PM (future), confirm OK.
+        await tester.tap(find.byKey(const Key('add_water_time_field')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('PM'));
+        await tester.pump();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+
+        // Inline error appears immediately after picking a future time.
+        expect(find.byKey(const Key('add_water_time_error')), findsOneWidget);
+        expect(find.text(AppValidators.waterFutureTimeError), findsOneWidget);
+
+        // Attempting to save is blocked and does not persist to provider.
+        await tester.tap(find.byKey(const Key('add_water_save_button')));
+        await tester.pump();
+        expect(provider.todayLogs, isEmpty);
+        expect(find.byType(AddWaterScreen), findsOneWidget);
+        expect(find.text(AppValidators.waterFutureTimeError), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'maps backend 422 future-time rejection into floating SnackBar',
+      (tester) async {
+        final spy = _SpyWaterService(
+          initialLogs: const [],
+          addError: ApiException(
+            "Water can't be logged for a future time.",
+            statusCode: 422,
+          ),
+        );
+        final provider = WaterProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithWaterProvider(provider, const AddWaterScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('add_water_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(AppValidators.waterFutureTimeError),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(AddWaterScreen), findsOneWidget);
       },
     );
   });

@@ -16,6 +16,11 @@ abstract final class AppValidators {
   static const double maxGlucoseMgDl = 600.0;
   static const int minWaterMl = 1;
   static const int maxWaterMl = 3000;
+  static const Duration maxWaterPastAge = Duration(hours: 24);
+  static const String waterFutureTimeError =
+      "Water can't be logged for a future time.";
+  static const String waterTooOldTimeError =
+      "Water entries older than 24 hours can't be added.";
   static const int minWorkoutDurationMin = 1;
   static const int maxWorkoutDurationMin = 600;
   static const int minWorkoutCalories = 0;
@@ -136,6 +141,20 @@ abstract final class AppValidators {
     if (parsed == null) return 'Enter a valid whole number';
     if (parsed < minWaterMl || parsed > maxWaterMl) {
       return 'Amount must be between $minWaterMl and $maxWaterMl mL';
+    }
+    return null;
+  }
+
+  /// Validates that a water log timestamp is not in the future (`<= now`) and
+  /// not older than 24 hours (`>= now - 24h`).
+  static String? waterRecordedAt(DateTime recordedAt, {DateTime? now}) {
+    final ref = (now ?? DateTime.now()).toUtc();
+    final target = recordedAt.toUtc();
+    if (target.isAfter(ref)) {
+      return waterFutureTimeError;
+    }
+    if (target.isBefore(ref.subtract(maxWaterPastAge))) {
+      return waterTooOldTimeError;
     }
     return null;
   }
