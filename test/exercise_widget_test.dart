@@ -1,5 +1,6 @@
 import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
+import 'package:aims_diabetes/core/utils/validators.dart';
 import 'package:aims_diabetes/models/exercise_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
@@ -24,10 +25,12 @@ class _SpyExerciseService implements ExerciseService {
   _SpyExerciseService({
     required List<ExerciseLog> initialLogs,
     this.deleteError,
+    this.addError,
   }) : _logs = List<ExerciseLog>.of(initialLogs);
 
   final List<ExerciseLog> _logs;
   final Exception? deleteError;
+  final Exception? addError;
   final List<int> deletedIds = <int>[];
 
   @override
@@ -45,6 +48,7 @@ class _SpyExerciseService implements ExerciseService {
     required String intensity,
     DateTime? performedAt,
   }) async {
+    if (addError != null) throw addError!;
     final created = ExerciseLog(
       id: _logs.isEmpty ? 1 : _logs.first.id + 1,
       userId: 'u1',
@@ -458,6 +462,99 @@ void main() {
         expect(provider.todayLogs.first.durationMin, 20);
         expect(provider.todayLogs.first.calories, isNull);
         expect(provider.todayLogs.first.intensity, 'Moderate');
+      },
+    );
+
+    testWidgets(
+      'picking a future time shows inline error and blocks saving',
+      (tester) async {
+        final fixedNow = DateTime(2026, 12, 2, 10, 0); // 10:00 AM local
+        final service = MockExerciseService(
+          initialLogs: const [],
+          simulatedDelay: Duration.zero,
+          clock: () => fixedNow,
+        );
+        final provider = ExerciseProvider(service);
+
+        await tester.pumpWidget(
+          _wrapWithExerciseProvider(
+            provider,
+            MediaQuery(
+              data: const MediaQueryData(alwaysUse24HourFormat: false),
+              child: LogWorkoutScreen(clock: () => fixedNow),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('log_workout_duration_field')),
+          '30',
+        );
+
+        // Open time picker (starts at 10:00 AM), switch to PM -> 10:00 PM (future), confirm OK.
+        await tester.ensureVisible(
+          find.byKey(const Key('log_workout_time_field')),
+        );
+        await tester.tap(find.byKey(const Key('log_workout_time_field')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('PM'));
+        await tester.pump();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+
+        // Inline error appears immediately after picking a future time.
+        expect(find.byKey(const Key('log_workout_time_error')), findsOneWidget);
+        expect(
+          find.text(AppValidators.exerciseFutureTimeError),
+          findsOneWidget,
+        );
+
+        // Attempting to save is blocked and does not persist to provider.
+        await tester.tap(find.byKey(const Key('log_workout_save_button')));
+        await tester.pump();
+        expect(provider.todayLogs, isEmpty);
+        expect(find.byType(LogWorkoutScreen), findsOneWidget);
+        expect(
+          find.text(AppValidators.exerciseFutureTimeError),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'maps backend 422 future-time rejection into floating SnackBar',
+      (tester) async {
+        final spy = _SpyExerciseService(
+          initialLogs: const [],
+          addError: ApiException(
+            "Workouts can't be logged for a future time.",
+            statusCode: 422,
+          ),
+        );
+        final provider = ExerciseProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithExerciseProvider(provider, const LogWorkoutScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('log_workout_duration_field')),
+          '25',
+        );
+        await tester.tap(find.byKey(const Key('log_workout_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(AppValidators.exerciseFutureTimeError),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(LogWorkoutScreen), findsOneWidget);
       },
     );
   });

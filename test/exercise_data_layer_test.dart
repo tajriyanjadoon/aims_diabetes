@@ -1,5 +1,6 @@
 import 'package:aims_diabetes/core/dummy_data/dummy_exercise.dart';
 import 'package:aims_diabetes/core/network/api_exception.dart';
+import 'package:aims_diabetes/core/utils/validators.dart';
 import 'package:aims_diabetes/models/exercise_model.dart';
 import 'package:aims_diabetes/services/mock_exercise_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -316,6 +317,62 @@ void main() {
       await expectLater(
         service.deleteWorkout(1),
         throwsA(isA<ApiException>()),
+      );
+    });
+  });
+
+  group('AppValidators.exercisePerformedAt', () {
+    final now = DateTime.utc(2026, 12, 2, 14, 0, 0);
+
+    test('accepts now and timestamps within the last 7 days', () {
+      expect(AppValidators.exercisePerformedAt(now, now: now), isNull);
+      expect(
+        AppValidators.exercisePerformedAt(
+          now.subtract(const Duration(days: 3)),
+          now: now,
+        ),
+        isNull,
+      );
+      expect(
+        AppValidators.exercisePerformedAt(
+          now.subtract(const Duration(days: 7)),
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects future timestamps', () {
+      expect(
+        AppValidators.exercisePerformedAt(
+          now.add(const Duration(minutes: 1)),
+          now: now,
+        ),
+        AppValidators.exerciseFutureTimeError,
+      );
+      expect(
+        AppValidators.exercisePerformedAt(
+          now.add(const Duration(hours: 2)),
+          now: now,
+        ),
+        AppValidators.exerciseFutureTimeError,
+      );
+    });
+
+    test('rejects timestamps older than 7 days', () {
+      expect(
+        AppValidators.exercisePerformedAt(
+          now.subtract(const Duration(days: 7, minutes: 1)),
+          now: now,
+        ),
+        AppValidators.exerciseTooOldTimeError,
+      );
+      expect(
+        AppValidators.exercisePerformedAt(
+          now.subtract(const Duration(days: 8)),
+          now: now,
+        ),
+        AppValidators.exerciseTooOldTimeError,
       );
     });
   });

@@ -16,7 +16,13 @@ import '../../widgets/exercise/intensity_selector.dart';
 /// (`Low`, `Moderate`, `High`), and time today (defaulting to `"Now"`),
 /// validates via [AppValidators], and persists through [ExerciseProvider].
 class LogWorkoutScreen extends StatefulWidget {
-  const LogWorkoutScreen({super.key});
+  const LogWorkoutScreen({
+    super.key,
+    this.clock,
+  });
+
+  /// Optional clock override for deterministic time validation in tests.
+  final DateTime Function()? clock;
 
   @override
   State<LogWorkoutScreen> createState() => _LogWorkoutScreenState();
@@ -39,6 +45,9 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
   String _selectedActivity = _activities.first;
   String _selectedIntensity = IntensitySelector.defaultOptions[1]; // Moderate
   TimeOfDay? _pickedTime;
+  String? _timeError;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
 
   @override
   void dispose() {
@@ -56,23 +65,52 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
     return '$hour12:$minute $period';
   }
 
-  DateTime _resolvePerformedAt() {
-    final now = DateTime.now();
+  DateTime _resolvePerformedAt({DateTime? now}) {
+    final ref = now ?? _now();
     final time = _pickedTime;
-    if (time == null) return now;
-    return DateTime(now.year, now.month, now.day, time.hour, time.minute);
+    if (time == null) return ref;
+    return DateTime(ref.year, ref.month, ref.day, time.hour, time.minute);
   }
 
   Future<void> _pickTime() async {
     FocusScope.of(context).unfocus();
 
+    final now = _now();
     final picked = await showTimePicker(
       context: context,
-      initialTime: _pickedTime ?? TimeOfDay.now(),
+      initialTime: _pickedTime ?? TimeOfDay.fromDateTime(now),
     );
     if (picked == null || !mounted) return;
 
-    setState(() => _pickedTime = picked);
+    final checkNow = _now();
+    final candidate = DateTime(
+      checkNow.year,
+      checkNow.month,
+      checkNow.day,
+      picked.hour,
+      picked.minute,
+    );
+    final timeError =
+        AppValidators.exercisePerformedAt(candidate, now: checkNow);
+    setState(() {
+      _pickedTime = picked;
+      _timeError = timeError;
+    });
+  }
+
+  String _mapBackendErrorMessage(String? rawMessage) {
+    final trimmed = rawMessage?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return 'Unable to log workout. Please try again.';
+    }
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('future')) {
+      return AppValidators.exerciseFutureTimeError;
+    }
+    if (lower.contains('7 day') || lower.contains('older than 7')) {
+      return AppValidators.exerciseTooOldTimeError;
+    }
+    return trimmed;
   }
 
   Future<void> _onSavePressed() async {
@@ -81,7 +119,18 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
 
     FocusScope.of(context).unfocus();
 
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final formValid = _formKey.currentState?.validate() ?? false;
+    final now = _now();
+    final performedAt = _resolvePerformedAt(now: now);
+    final timeError =
+        AppValidators.exercisePerformedAt(performedAt, now: now);
+
+    if (!formValid || timeError != null) {
+      setState(() => _timeError = timeError);
+      return;
+    }
+
+    setState(() => _timeError = null);
 
     final durationMin = int.parse(_durationController.text.trim());
     final caloriesText = _caloriesController.text.trim();
@@ -93,7 +142,7 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
       durationMin: durationMin,
       calories: calories,
       intensity: _selectedIntensity,
-      performedAt: _resolvePerformedAt(),
+      performedAt: performedAt,
     );
 
     if (!mounted) return;
@@ -109,8 +158,11 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
         );
       Navigator.of(context).pop(true);
     } else {
-      final message =
-          provider.errorMessage ?? 'Unable to log workout. Please try again.';
+      final message = _mapBackendErrorMessage(provider.errorMessage);
+      if (message == AppValidators.exerciseFutureTimeError ||
+          message == AppValidators.exerciseTooOldTimeError) {
+        setState(() => _timeError = message);
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -262,7 +314,10 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(AppRadius.sm),
                               border: Border.all(
-                                color: colors.borderDefault,
+                                color: (_timeError != null &&
+                                        _timeError!.isNotEmpty)
+                                    ? colors.dangerFill
+                                    : colors.borderDefault,
                                 width: 1.5,
                               ),
                             ),
@@ -289,6 +344,16 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
                           ),
                         ),
                       ),
+                      if (_timeError != null && _timeError!.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          _timeError!,
+                          key: const Key('log_workout_time_error'),
+                          style: AppTextStyles.captionDefault.copyWith(
+                            color: colors.dangerText,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
