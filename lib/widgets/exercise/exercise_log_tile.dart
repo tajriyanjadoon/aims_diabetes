@@ -1,8 +1,77 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/exercise_model.dart';
+import '../../providers/exercise_provider.dart';
+
+/// Prompts the user to confirm deleting [log], invokes
+/// [ExerciseProvider.deleteWorkout], and surfaces any failure in a SnackBar.
+Future<void> confirmAndDeleteExerciseEntry(
+  BuildContext context,
+  ExerciseLog log,
+) async {
+  final provider = context.read<ExerciseProvider>();
+  if (provider.isSaving) return;
+
+  final colors = context.appColors;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: colors.bgSurface,
+      title: Text(
+        'Delete workout?',
+        style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+      ),
+      content: Text(
+        "This can't be undone.",
+        style: AppTextStyles.bodyDefault.copyWith(
+          color: colors.textSecondary,
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('exercise_cancel_delete_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(
+            'Cancel',
+            style: AppTextStyles.labelStrong.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+        TextButton(
+          key: const Key('exercise_confirm_delete_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(
+            'Delete',
+            style: AppTextStyles.labelStrong.copyWith(
+              color: colors.dangerText,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true || !context.mounted) return;
+  if (provider.isSaving) return;
+
+  final ok = await provider.deleteWorkout(log.id);
+  if (!ok && context.mounted) {
+    final message =
+        provider.errorMessage ?? 'Unable to delete workout. Please try again.';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+}
 
 /// Reusable list row displaying a single [ExerciseLog] inside the grouped
 /// "Today's activity" card (Figma `08 · Exercise Tracking`, node `51:403`).
@@ -11,10 +80,12 @@ class ExerciseLogTile extends StatelessWidget {
     super.key,
     required this.log,
     this.onTap,
+    this.onDelete,
   });
 
   final ExerciseLog log;
   final VoidCallback? onTap;
+  final VoidCallback? onDelete;
 
   static IconData iconForActivity(String activity) {
     final normalized = activity.trim().toLowerCase();
@@ -170,6 +241,26 @@ class ExerciseLogTile extends StatelessWidget {
               ),
             ],
           ),
+          if (onDelete != null) ...[
+            const SizedBox(width: AppSpacing.xxs),
+            IconButton(
+              key: Key('exercise_delete_button_${log.id}'),
+              onPressed: onDelete,
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 19,
+                color: colors.textTertiary,
+              ),
+              tooltip: 'Delete workout',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 36,
+                minHeight: 36,
+              ),
+              splashRadius: 20,
+            ),
+          ],
         ],
       ),
     );

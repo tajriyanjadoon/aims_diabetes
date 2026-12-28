@@ -25,6 +25,11 @@ abstract final class AppValidators {
   static const int maxWorkoutDurationMin = 600;
   static const int minWorkoutCalories = 0;
   static const int maxWorkoutCalories = 5000;
+  static const Duration maxExercisePastAge = Duration(days: 7);
+  static const String exerciseFutureTimeError =
+      "Workouts can't be logged for a future time.";
+  static const String exerciseTooOldTimeError =
+      "Workouts older than 7 days can't be added.";
   static const int maxMedicationNameLength = 80;
   static const int maxMedicationDosageLength = 40;
   static const int maxFoodNameLength = 100;
@@ -181,6 +186,20 @@ abstract final class AppValidators {
     if (parsed == null) return 'Enter a valid whole number';
     if (parsed < minWorkoutCalories || parsed > maxWorkoutCalories) {
       return 'Calories must be between $minWorkoutCalories and $maxWorkoutCalories kcal';
+    }
+    return null;
+  }
+
+  /// Validates that a workout timestamp is not in the future (`<= now`) and
+  /// not older than 7 days (`>= now - 7 days`).
+  static String? exercisePerformedAt(DateTime performedAt, {DateTime? now}) {
+    final ref = (now ?? DateTime.now()).toUtc();
+    final target = performedAt.toUtc();
+    if (target.isAfter(ref)) {
+      return exerciseFutureTimeError;
+    }
+    if (target.isBefore(ref.subtract(maxExercisePastAge))) {
+      return exerciseTooOldTimeError;
     }
     return null;
   }
