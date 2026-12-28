@@ -1,12 +1,16 @@
+import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
+import 'package:aims_diabetes/models/exercise_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/providers/exercise_provider.dart';
 import 'package:aims_diabetes/providers/glucose_provider.dart';
 import 'package:aims_diabetes/providers/water_provider.dart';
 import 'package:aims_diabetes/screens/dashboard/main_shell.dart';
+import 'package:aims_diabetes/screens/exercise/exercise_history_screen.dart';
 import 'package:aims_diabetes/screens/exercise/exercise_screen.dart';
 import 'package:aims_diabetes/screens/exercise/log_workout_screen.dart';
+import 'package:aims_diabetes/services/exercise_service.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_dashboard_service.dart';
 import 'package:aims_diabetes/services/mock_exercise_service.dart';
@@ -15,6 +19,66 @@ import 'package:aims_diabetes/services/mock_water_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+class _SpyExerciseService implements ExerciseService {
+  _SpyExerciseService({
+    required List<ExerciseLog> initialLogs,
+    this.deleteError,
+  }) : _logs = List<ExerciseLog>.of(initialLogs);
+
+  final List<ExerciseLog> _logs;
+  final Exception? deleteError;
+  final List<int> deletedIds = <int>[];
+
+  @override
+  Future<List<ExerciseLog>> getTodayLogs() async => List<ExerciseLog>.of(_logs);
+
+  @override
+  Future<List<ExerciseLog>> getRecentLogs() async =>
+      List<ExerciseLog>.of(_logs);
+
+  @override
+  Future<ExerciseLog> addWorkout({
+    required String activity,
+    required int durationMin,
+    int? calories,
+    required String intensity,
+    DateTime? performedAt,
+  }) async {
+    final created = ExerciseLog(
+      id: _logs.isEmpty ? 1 : _logs.first.id + 1,
+      userId: 'u1',
+      activity: activity,
+      durationMin: durationMin,
+      calories: calories,
+      intensity: intensity,
+      performedAt: performedAt ?? DateTime.now(),
+    );
+    _logs.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<void> deleteWorkout(int id) async {
+    deletedIds.add(id);
+    if (deleteError != null) throw deleteError!;
+    _logs.removeWhere((l) => l.id == id);
+  }
+
+  @override
+  Future<ExerciseSummary> getSummary() async {
+    final totalMin = _logs.fold<int>(0, (sum, l) => sum + l.durationMin);
+    final totalCal = _logs.fold<int>(0, (sum, l) => sum + (l.calories ?? 0));
+    return ExerciseSummary(
+      todayMinutes: totalMin,
+      dailyGoalMinutes: 60,
+      todayCalories: totalCal,
+      todayCount: _logs.length,
+      weeklyTotalMinutes: totalMin,
+      weeklySeries: const [],
+    );
+  }
+}
 
 Widget _wrapWithExerciseProvider(
   ExerciseProvider provider,
@@ -103,6 +167,153 @@ void main() {
           find.byKey(const Key('exercise_log_workout_button')),
           findsNothing,
         );
+      },
+    );
+
+    testWidgets(
+      'delete button opens confirmation dialog, cancels cleanly, and deletes workout with correct id on confirm',
+      (tester) async {
+        final now = DateTime.now();
+        final spy = _SpyExerciseService(
+          initialLogs: [
+            ExerciseLog(
+              id: 52,
+              userId: 'u1',
+              activity: 'Run',
+              durationMin: 30,
+              calories: 240,
+              intensity: 'High',
+              performedAt: now,
+            ),
+            ExerciseLog(
+              id: 51,
+              userId: 'u1',
+              activity: 'Walk',
+              durationMin: 15,
+              calories: 80,
+              intensity: 'Low',
+              performedAt: now,
+            ),
+          ],
+        );
+        final provider = ExerciseProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithExerciseProvider(provider, const ExerciseScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('exercise_delete_button_52')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_delete_button_51')),
+          findsOneWidget,
+        );
+
+        // Tap trash icon -> dialog opens; Cancel keeps the workout.
+        await tester.tap(find.byKey(const Key('exercise_delete_button_52')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete workout?'), findsOneWidget);
+        expect(find.text("This can't be undone."), findsOneWidget);
+        await tester.tap(
+          find.byKey(const Key('exercise_cancel_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, isEmpty);
+        expect(provider.todayLogs, hasLength(2));
+
+        // Confirm Delete calls deleteWorkout(52) and refreshes list + summary.
+        await tester.tap(find.byKey(const Key('exercise_delete_button_52')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('exercise_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [52]);
+        expect(provider.todayLogs, hasLength(1));
+        expect(provider.todayLogs.single.id, 51);
+        expect(provider.summary.todayMinutes, 15);
+        expect(
+          find.byKey(const Key('exercise_delete_button_52')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'delete failure shows floating SnackBar and keeps workout in list',
+      (tester) async {
+        final spy = _SpyExerciseService(
+          initialLogs: [
+            ExerciseLog(
+              id: 88,
+              userId: 'u1',
+              activity: 'Cycle',
+              durationMin: 25,
+              calories: 190,
+              intensity: 'Moderate',
+              performedAt: DateTime.now(),
+            ),
+          ],
+          deleteError: ApiException('Could not delete workout', statusCode: 500),
+        );
+        final provider = ExerciseProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithExerciseProvider(provider, const ExerciseScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('exercise_delete_button_88')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('exercise_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [88]);
+        expect(find.text('Could not delete workout'), findsOneWidget);
+        expect(provider.todayLogs, hasLength(1));
+      },
+    );
+
+    testWidgets(
+      'ExerciseHistoryScreen also wires delete button with confirmation dialog',
+      (tester) async {
+        final spy = _SpyExerciseService(
+          initialLogs: [
+            ExerciseLog(
+              id: 91,
+              userId: 'u1',
+              activity: 'Swim',
+              durationMin: 40,
+              calories: 320,
+              intensity: 'High',
+              performedAt: DateTime.now(),
+            ),
+          ],
+        );
+        final provider = ExerciseProvider(spy);
+
+        await tester.pumpWidget(
+          _wrapWithExerciseProvider(provider, const ExerciseHistoryScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('exercise_delete_button_91')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('exercise_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [91]);
+        expect(provider.recentLogs, isEmpty);
       },
     );
   });

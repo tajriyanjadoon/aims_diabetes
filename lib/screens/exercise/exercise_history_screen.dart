@@ -213,7 +213,12 @@ class _ExerciseHistoryScreenState extends State<ExerciseHistoryScreen> {
                       color: colors.borderSubtle,
                     ),
                     itemBuilder: (context, idx) {
-                      return ExerciseLogTile(log: group.items[idx]);
+                      final log = group.items[idx];
+                      return ExerciseLogTile(
+                        log: log,
+                        onDelete: () =>
+                            confirmAndDeleteExerciseEntry(context, log),
+                      );
                     },
                   ),
                 ),

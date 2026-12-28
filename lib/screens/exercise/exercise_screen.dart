@@ -215,7 +215,11 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                   color: colors.borderSubtle,
                 ),
                 itemBuilder: (context, index) {
-                  return ExerciseLogTile(log: logs[index]);
+                  final log = logs[index];
+                  return ExerciseLogTile(
+                    log: log,
+                    onDelete: () => confirmAndDeleteExerciseEntry(context, log),
+                  );
                 },
               ),
             ),
