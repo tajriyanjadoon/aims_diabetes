@@ -48,6 +48,13 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<DashboardProvider>().loadDashboard();
+      // Self-heal if authenticated startup missed profile hydration (no cache +
+      // cold startup error). No-op when currentUser is already hydrated.
+      try {
+        context.read<AuthProvider>().ensureCurrentUserLoaded();
+      } on ProviderNotFoundException catch (_) {
+        // Allows isolated widget tests to run without AuthProvider.
+      }
       // Single source of truth for glucose: load GlucoseProvider alongside
       // DashboardProvider (relies on duplicate-request guard).
       try {
@@ -104,6 +111,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _handleRefresh(BuildContext context) async {
     final dashboardFuture =
         context.read<DashboardProvider>().loadDashboard(refresh: true);
+    Future<void>? profileFuture;
+    try {
+      profileFuture =
+          context.read<AuthProvider>().ensureCurrentUserLoaded(force: true);
+    } on ProviderNotFoundException catch (_) {
+      // Allows isolated widget tests to run without AuthProvider.
+    }
     Future<void>? glucoseFuture;
     try {
       glucoseFuture =
@@ -156,6 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     await Future.wait([
       dashboardFuture,
+      ?profileFuture,
       ?glucoseFuture,
       ?waterFuture,
       ?exerciseFuture,
@@ -198,6 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final dashboard = context.watch<DashboardProvider>();
     final user = context.watch<AuthProvider>().currentUser;
+    debugPrint('[PROFILE] HomeScreen.build: currentUser?.name=${user?.name}');
     // Glucose is sourced from GlucoseProvider (single source of truth);
     // DashboardProvider.data.glucose is left unused for now.
     GlucoseProvider? glucoseProvider;

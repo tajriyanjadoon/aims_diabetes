@@ -35,6 +35,9 @@ class FakeAuthService implements AuthService {
   }
 
   @override
+  Future<UserModel?> getCachedUser() async => null;
+
+  @override
   Future<UserModel> getCurrentUser() async {
     if (errorToThrow != null) throw errorToThrow!;
     return mockUser ??

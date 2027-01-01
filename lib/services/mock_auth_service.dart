@@ -216,6 +216,9 @@ class MockAuthService implements AuthService {
   }
 
   @override
+  Future<UserModel?> getCachedUser() async => _currentUser;
+
+  @override
   Future<UserModel> getCurrentUser() async {
     await _delay();
     if (simulateError) {

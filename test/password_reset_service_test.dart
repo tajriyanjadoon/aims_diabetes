@@ -25,6 +25,7 @@ import 'package:aims_diabetes/services/auth_service.dart';
 import 'package:aims_diabetes/services/mock_auth_service.dart';
 import 'package:aims_diabetes/services/mock_password_reset_service.dart';
 import 'package:aims_diabetes/services/password_reset_service.dart';
+import 'package:aims_diabetes/services/profile_cache.dart';
 
 /// In-memory fake secure storage for verifying TokenStorage isolation.
 class FakeSecureStorage extends FlutterSecureStorage {
@@ -539,6 +540,7 @@ void main() {
         useMockFor: (_) => false,
         tokenStorage: tokenStorage,
         apiClient: apiClient,
+        profileCache: ProfileCache(storage: fakeSecureStorage),
       );
 
       final authProvider = AuthProvider(liveRegistry.authService());
