@@ -191,6 +191,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   key: Key('notification_tile_${today[i].id}'),
                   item: today[i],
                   onTap: () => _onTileTap(context, provider, today[i]),
+                  onDelete: () =>
+                      confirmAndDeleteNotification(context, today[i]),
                 ),
               ],
             ],
@@ -211,6 +213,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   key: Key('notification_tile_${earlier[i].id}'),
                   item: earlier[i],
                   onTap: () => _onTileTap(context, provider, earlier[i]),
+                  onDelete: () =>
+                      confirmAndDeleteNotification(context, earlier[i]),
                 ),
               ],
             ],

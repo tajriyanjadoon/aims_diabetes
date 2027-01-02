@@ -1,3 +1,4 @@
+import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_colors.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/models/notification_model.dart';
@@ -18,10 +19,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 class _CountingNotificationService implements NotificationService {
-  _CountingNotificationService(this._delegate);
+  _CountingNotificationService(
+    this._delegate, {
+    this.deleteError,
+  });
 
   final MockNotificationService _delegate;
+  final Object? deleteError;
   int getCalls = 0;
+  final List<int> deletedIds = [];
 
   @override
   Future<List<NotificationItem>> getNotifications() {
@@ -36,7 +42,11 @@ class _CountingNotificationService implements NotificationService {
   Future<void> markAllRead() => _delegate.markAllRead();
 
   @override
-  Future<void> deleteNotification(int id) => _delegate.deleteNotification(id);
+  Future<void> deleteNotification(int id) async {
+    deletedIds.add(id);
+    if (deleteError != null) throw deleteError!;
+    return _delegate.deleteNotification(id);
+  }
 }
 
 void main() {
@@ -257,6 +267,90 @@ void main() {
 
         expect(find.text('Notifications'), findsOneWidget);
         expect(find.text('No notifications yet'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'delete button opens confirmation dialog, cancels cleanly, and deletes notification with correct id on confirm',
+      (tester) async {
+        final spy = _CountingNotificationService(
+          MockNotificationService(
+            simulatedDelay: Duration.zero,
+            clock: () => testClockNow,
+          ),
+        );
+        final provider = NotificationProvider(spy, () => testClockNow);
+
+        await tester.pumpWidget(
+          wrapWithNotifications(provider, const NotificationsScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(provider.items, hasLength(5));
+        expect(provider.unreadCount, 2);
+        expect(
+          find.byKey(const Key('notification_delete_button_1')),
+          findsOneWidget,
+        );
+
+        // Tap delete -> Cancel does not remove the notification.
+        await tester.tap(find.byKey(const Key('notification_delete_button_1')));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete notification?'), findsOneWidget);
+        expect(find.text("This can't be undone."), findsOneWidget);
+        await tester.tap(
+          find.byKey(const Key('notification_cancel_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, isEmpty);
+        expect(provider.items, hasLength(5));
+
+        // Confirm delete -> calls deleteNotification(1) and updates list & unreadCount.
+        await tester.tap(find.byKey(const Key('notification_delete_button_1')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('notification_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [1]);
+        expect(provider.items, hasLength(4));
+        expect(provider.unreadCount, 1);
+        expect(find.byKey(const Key('notification_tile_1')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'delete failure shows floating SnackBar and keeps notification in list',
+      (tester) async {
+        final spy = _CountingNotificationService(
+          MockNotificationService(
+            simulatedDelay: Duration.zero,
+            clock: () => testClockNow,
+          ),
+          deleteError: ApiException(
+            'Could not delete notification',
+            statusCode: 500,
+          ),
+        );
+        final provider = NotificationProvider(spy, () => testClockNow);
+
+        await tester.pumpWidget(
+          wrapWithNotifications(provider, const NotificationsScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('notification_delete_button_2')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('notification_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(spy.deletedIds, [2]);
+        expect(find.text('Could not delete notification'), findsOneWidget);
+        expect(provider.items, hasLength(5));
       },
     );
   });
