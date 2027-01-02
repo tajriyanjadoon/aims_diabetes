@@ -38,6 +38,9 @@ dependencies:
   provider: ^6.1.2
   dio: ^5.7.0
   flutter_secure_storage: ^9.2.2
+  record: ^6.2.1
+  audioplayers: ^6.7.1
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -86,12 +89,13 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Registered branding and splash assets
+  # Registered branding, splash, and audio assets
   assets:
     - assets/branding/logos/
     - assets/branding/icons/
     - assets/splash/light/
     - assets/splash/dark/
+    - assets/audio/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

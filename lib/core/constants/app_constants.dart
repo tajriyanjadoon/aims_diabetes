@@ -1,6 +1,6 @@
 /// Application-wide constants including networking configuration and environment flags.
 abstract final class AppConstants {
-  static const String appName = 'AIMS-Diabetes';
+  static const String appName = 'AIMSD';
 
   /// Base URL of the FastAPI backend.
   /// Defaults to Android emulator's loopback IP (`http://10.0.2.2:8000`).
@@ -14,8 +14,21 @@ abstract final class AppConstants {
   /// API route prefix for all endpoints.
   static const String apiPrefix = '/api/v1';
 
+  /// Normalizes [rawBaseUrl] by trimming whitespace and trailing slashes, and
+  /// appends [apiPrefix] without duplicating slashes or `/api/v1`.
+  static String normalizeApiBaseUrl(String rawBaseUrl) {
+    var cleaned = rawBaseUrl.trim();
+    while (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    if (cleaned.endsWith(apiPrefix)) {
+      return cleaned;
+    }
+    return '$cleaned$apiPrefix';
+  }
+
   /// Complete base API URL, e.g. `http://10.0.2.2:8000/api/v1`.
-  static String get apiBaseUrl => '$baseUrl$apiPrefix';
+  static String get apiBaseUrl => normalizeApiBaseUrl(baseUrl);
 
   /// The master switch: false = local mock/dummy data, true = real FastAPI backend.
   static const bool useLiveBackend = false;
