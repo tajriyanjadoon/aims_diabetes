@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/token_storage.dart';
@@ -131,33 +129,15 @@ class AuthService {
 
   /// Fetches the signed-in user's profile from `GET /users/me`.
   Future<UserModel> getCurrentUser() async {
-    try {
-      final response = await _apiClient.get('/users/me');
+    final response = await _apiClient.get('/users/me');
 
-      if (response is! Map<String, dynamic>) {
-        debugPrint(
-          '[PROFILE] AuthService.getCurrentUser: status=200 unexpected response type=${response.runtimeType}',
-        );
-        throw ApiException('Unexpected response format from profile endpoint');
-      }
-
-      final user = UserModel.fromJson(response);
-      await _profileCache.write(user);
-      debugPrint(
-        '[PROFILE] AuthService.getCurrentUser: status=200 id=${user.id} name="${user.name}"',
-      );
-      return user;
-    } on ApiException catch (e) {
-      debugPrint(
-        '[PROFILE] AuthService.getCurrentUser: status=${e.statusCode} error="${e.message}"',
-      );
-      rethrow;
-    } catch (e) {
-      debugPrint(
-        '[PROFILE] AuthService.getCurrentUser: non-ApiException error="$e"',
-      );
-      rethrow;
+    if (response is! Map<String, dynamic>) {
+      throw ApiException('Unexpected response format from profile endpoint');
     }
+
+    final user = UserModel.fromJson(response);
+    await _profileCache.write(user);
+    return user;
   }
 
   /// Updates the signed-in user's profile fields and returns the updated [UserModel].

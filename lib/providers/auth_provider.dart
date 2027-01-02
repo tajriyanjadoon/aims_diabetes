@@ -76,9 +76,6 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final hasStoredSession = await _service.hasSession();
-      debugPrint(
-        '[PROFILE] AuthProvider.initialize: hasSession=$hasStoredSession',
-      );
       if (!hasStoredSession) {
         _isAuthenticated = false;
         _currentUser = null;
@@ -92,15 +89,10 @@ class AuthProvider extends ChangeNotifier {
         if (cached != null) {
           _currentUser = cached;
           _isAuthenticated = true;
-          debugPrint(
-            '[PROFILE] AuthProvider.initialize: hydrated from cache name="${cached.name}"',
-          );
           notifyListeners();
         }
-      } catch (e) {
-        debugPrint(
-          '[PROFILE] AuthProvider.initialize: catch cache-read error="$e"',
-        );
+      } catch (_) {
+        // Best-effort cache read; proceed with network refresh.
       }
 
       // 2. Refresh profile from the backend.
@@ -108,14 +100,8 @@ class AuthProvider extends ChangeNotifier {
         final fresh = await _service.getCurrentUser();
         _currentUser = fresh;
         _isAuthenticated = true;
-        debugPrint(
-          '[PROFILE] AuthProvider.initialize: got user: ${fresh.name}',
-        );
       } on ApiException catch (e) {
         if (e.isUnauthorized) {
-          debugPrint(
-            '[PROFILE] AuthProvider.initialize: catch ApiException(401) error="${e.message}"',
-          );
           try {
             await _service.logout();
           } catch (_) {
@@ -127,31 +113,19 @@ class AuthProvider extends ChangeNotifier {
         } else {
           // Transient / network / rate-limit / server failure: preserve the
           // stored session and any cached user instead of blanking or logging out.
-          debugPrint(
-            '[PROFILE] AuthProvider.initialize: catch ApiException(non-401 status=${e.statusCode}) error="${e.message}"',
-          );
           _isAuthenticated = true;
           _errorMessage = e.message;
         }
       } catch (e) {
-        debugPrint(
-          '[PROFILE] AuthProvider.initialize: catch generic(getCurrentUser) error="$e"',
-        );
         _isAuthenticated = true;
         _errorMessage = e.toString();
       }
     } catch (e) {
-      debugPrint(
-        '[PROFILE] AuthProvider.initialize: catch outer error="$e"',
-      );
       _isAuthenticated = false;
       _currentUser = null;
       _errorMessage = e is ApiException ? e.message : e.toString();
     } finally {
       _isCheckingSession = false;
-      debugPrint(
-        '[PROFILE] AuthProvider.initialize: finally isAuthenticated=$_isAuthenticated final _currentUser?.name=${_currentUser?.name}',
-      );
       notifyListeners();
     }
   }
@@ -172,14 +146,8 @@ class AuthProvider extends ChangeNotifier {
       final fresh = await _service.getCurrentUser();
       _currentUser = fresh;
       _errorMessage = null;
-      debugPrint(
-        '[PROFILE] AuthProvider.ensureCurrentUserLoaded: got user: ${fresh.name}',
-      );
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
-        debugPrint(
-          '[PROFILE] AuthProvider.ensureCurrentUserLoaded: catch ApiException(401) error="${e.message}"',
-        );
         try {
           await _service.logout();
         } catch (_) {
@@ -189,21 +157,12 @@ class AuthProvider extends ChangeNotifier {
         _currentUser = null;
         _errorMessage = e.message;
       } else {
-        debugPrint(
-          '[PROFILE] AuthProvider.ensureCurrentUserLoaded: catch ApiException(non-401 status=${e.statusCode}) error="${e.message}"',
-        );
         _errorMessage = e.message;
       }
     } catch (e) {
-      debugPrint(
-        '[PROFILE] AuthProvider.ensureCurrentUserLoaded: catch generic error="$e"',
-      );
       _errorMessage = e.toString();
     } finally {
       _isRefreshingUser = false;
-      debugPrint(
-        '[PROFILE] AuthProvider.ensureCurrentUserLoaded: finally _currentUser?.name=${_currentUser?.name}',
-      );
       notifyListeners();
     }
   }

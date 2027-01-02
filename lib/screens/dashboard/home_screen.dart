@@ -213,7 +213,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final dashboard = context.watch<DashboardProvider>();
     final user = context.watch<AuthProvider>().currentUser;
-    debugPrint('[PROFILE] HomeScreen.build: currentUser?.name=${user?.name}');
     // Glucose is sourced from GlucoseProvider (single source of truth);
     // DashboardProvider.data.glucose is left unused for now.
     GlucoseProvider? glucoseProvider;
