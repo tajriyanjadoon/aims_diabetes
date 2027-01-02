@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../services/analytics_service.dart';
+import '../../services/api_analytics_service.dart';
 import '../../services/api_dashboard_service.dart';
 import '../../services/api_exercise_service.dart';
 import '../../services/api_glucose_service.dart';
@@ -12,6 +14,7 @@ import '../../services/dashboard_service.dart';
 import '../../services/exercise_service.dart';
 import '../../services/glucose_service.dart';
 import '../../services/meal_service.dart';
+import '../../services/mock_analytics_service.dart';
 import '../../services/mock_auth_service.dart';
 import '../../services/mock_dashboard_service.dart';
 import '../../services/mock_exercise_service.dart';
@@ -98,6 +101,7 @@ class ServiceRegistry {
     AppModule.meal,
     AppModule.notification,
     AppModule.risk,
+    AppModule.analytics,
   };
 
   /// Idempotently constructs the single shared [TokenStorage] and [ApiClient]
@@ -192,6 +196,11 @@ class ServiceRegistry {
   RiskService riskService() => useReal(AppModule.risk)
       ? ApiRiskService(apiClient)
       : MockRiskService();
+
+  /// Returns the active [AnalyticsService] implementation based on [useReal].
+  AnalyticsService analyticsService() => useReal(AppModule.analytics)
+      ? ApiAnalyticsService(apiClient)
+      : MockAnalyticsService();
 
   void _dispatchSessionExpired() => onSessionExpired?.call();
 }
