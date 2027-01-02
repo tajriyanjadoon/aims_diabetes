@@ -123,13 +123,14 @@ Map<String, dynamic> _fullMonthlyAnalyticsJson({
       'days_in_month': 30,
       'days_elapsed': 24,
       'glucose': {
+        'readings': 50,
         'average': average,
         'time_in_range_percent': 86.2,
         'estimated_hba1c': 5.8,
-        'reading_count': 50,
-        'hypo_count': 4,
-        'hyper_count': 3,
-        'in_range_count': 43,
+        'hypo_readings': 4,
+        'hyper_readings': 3,
+        'min': 65.0,
+        'max': 192.0,
         'target_min': 70,
         'target_max': 140,
         'previous_month_average': prevAvg,
@@ -239,6 +240,64 @@ void main() {
     );
 
     test(
+      'computes Low/High TIR breakdown from readings, hypo_readings, and hyper_readings (8 readings, 0 hypo, 6 hyper, 25% in-range)',
+      () async {
+        apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter(
+          (options) => _jsonBody({
+            'month': '2026-11',
+            'days_in_month': 30,
+            'days_elapsed': 24,
+            'glucose': {
+              'readings': 8,
+              'average': 185.0,
+              'time_in_range_percent': 25.0,
+              'estimated_hba1c': 8.1,
+              'hypo_readings': 0,
+              'hyper_readings': 6,
+              'min': 112.0,
+              'max': 245.0,
+              'target_min': 70,
+              'target_max': 140,
+              'previous_month_average': null,
+              'trend': 'insufficient_data',
+              'daily': [
+                {'date': '2026-11-24', 'average': 185.0},
+              ],
+              'weekly': [
+                {'week_start': '2026-11-23', 'average': 185.0, 'readings': 8},
+              ],
+            },
+            'nutrition': {
+              'meals_logged': 4,
+              'days_logged': 2,
+              'avg_carbs_per_day': 160.0,
+              'avg_calories_per_day': 1900.0,
+            },
+            'exercise': {
+              'sessions': 1,
+              'active_days': 1,
+              'total_minutes': 30,
+              'total_calories': 200,
+            },
+            'water': {
+              'avg_ml_per_day': 1500.0,
+              'days_goal_met': 0,
+              'goal_ml': 2000,
+            },
+            'medication_adherence_percent': null,
+          }, 200),
+        );
+
+        final summary = await service.getSummary(AnalyticsPeriod.month);
+
+        expect(summary.lowPercent, 0);
+        expect(summary.timeInRangePercent, 25);
+        expect(summary.highPercent, 75);
+        expect(summary.averageGlucose, 185.0);
+      },
+    );
+
+    test(
       'getSummary handles all trend values and null averages / null adherence safely',
       () async {
         for (final trend in const [
@@ -253,12 +312,14 @@ void main() {
               'days_in_month': 30,
               'days_elapsed': 10,
               'glucose': {
+                'readings': 0,
                 'average': null,
                 'time_in_range_percent': null,
                 'estimated_hba1c': null,
-                'reading_count': 0,
-                'hypo_count': 0,
-                'hyper_count': 0,
+                'hypo_readings': 0,
+                'hyper_readings': 0,
+                'min': null,
+                'max': null,
                 'target_min': 70,
                 'target_max': 140,
                 'previous_month_average': null,

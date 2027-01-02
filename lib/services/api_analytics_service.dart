@@ -289,52 +289,18 @@ class ApiAnalyticsService implements AnalyticsService {
         ? Map<String, dynamic>.from(json['water'] as Map)
         : const <String, dynamic>{};
 
-    final averageGlucose =
-        _asDouble(glucose['average'] ?? glucose['average_glucose']);
+    final averageGlucose = _asDouble(glucose['average']);
     final tirPercent = _asDouble(glucose['time_in_range_percent']);
 
-    // Compute Low / High percentages from explicit fields or hypo/hyper counts.
-    final explicitLow =
-        _asDouble(glucose['low_percent'] ?? glucose['below_range_percent']);
-    final explicitHigh =
-        _asDouble(glucose['high_percent'] ?? glucose['above_range_percent']);
-    final hypoCount = _asInt(
-      glucose['hypo_count'] ??
-          glucose['low_count'] ??
-          glucose['below_range_count'] ??
-          glucose['hypoglycemic_count'],
-    );
-    final hyperCount = _asInt(
-      glucose['hyper_count'] ??
-          glucose['high_count'] ??
-          glucose['above_range_count'] ??
-          glucose['hyperglycemic_count'],
-    );
-    final inRangeCount = _asInt(glucose['in_range_count']);
-    final totalCount = _asInt(
-          glucose['reading_count'] ??
-              glucose['total_readings'] ??
-              glucose['count'],
-        ) ??
-        ((hypoCount ?? 0) + (hyperCount ?? 0) + (inRangeCount ?? 0));
-
-    final int lowPercent;
-    if (explicitLow != null) {
-      lowPercent = explicitLow.round().clamp(0, 100);
-    } else if (hypoCount != null && totalCount > 0) {
-      lowPercent = ((hypoCount / totalCount) * 100).round().clamp(0, 100);
-    } else {
-      lowPercent = 0;
-    }
-
-    final int highPercent;
-    if (explicitHigh != null) {
-      highPercent = explicitHigh.round().clamp(0, 100);
-    } else if (hyperCount != null && totalCount > 0) {
-      highPercent = ((hyperCount / totalCount) * 100).round().clamp(0, 100);
-    } else {
-      highPercent = 0;
-    }
+    // Compute Low / High percentages from backend glucose_stats counts
+    // (`readings`, `hypo_readings`, `hyper_readings`).
+    final total = _asInt(glucose['readings']) ?? 0;
+    final hypo = _asInt(glucose['hypo_readings']) ?? 0;
+    final hyper = _asInt(glucose['hyper_readings']) ?? 0;
+    final lowPercent =
+        total > 0 ? ((hypo / total) * 100).round().clamp(0, 100) : 0;
+    final highPercent =
+        total > 0 ? ((hyper / total) * 100).round().clamp(0, 100) : 0;
 
     final rawTrend = _nonEmptyString(glucose['trend'])?.toLowerCase();
     final trend = (rawTrend != null && _knownTrends.contains(rawTrend))
