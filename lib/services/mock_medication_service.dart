@@ -196,6 +196,21 @@ class MockMedicationService implements MedicationService {
   }
 
   @override
+  Future<void> deleteDose(int medicationId, int doseId) async {
+    await _delayAndCheckError();
+    final index = _doses.indexWhere(
+      (d) => d.id == doseId && d.medicationId == medicationId,
+    );
+    if (index == -1) {
+      throw ApiException('Medication dose not found.', statusCode: 404);
+    }
+    _doses[index] = _doses[index].copyWith(
+      isTaken: false,
+      clearTakenAt: true,
+    );
+  }
+
+  @override
   Future<Medication> addMedication({
     required String name,
     required String dosage,
@@ -257,6 +272,112 @@ class MockMedicationService implements MedicationService {
     }
 
     return medication;
+  }
+
+  @override
+  Future<Medication> updateMedication(
+    int id, {
+    String? name,
+    String? dosage,
+    String? form,
+    String? frequency,
+    List<String>? times,
+    bool? remindersEnabled,
+    String? notes,
+  }) async {
+    await _delayAndCheckError();
+    final index = _medications.indexWhere((m) => m.id == id);
+    if (index == -1) {
+      throw ApiException('Medication not found.', statusCode: 404);
+    }
+
+    final current = _medications[index];
+    final cleanTimes = times
+        ?.map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
+    final trimmedForm = form?.trim();
+    final trimmedNotes = notes?.trim();
+
+    final updated = current.copyWith(
+      name: name != null ? name.trim() : current.name,
+      dosage: dosage != null ? dosage.trim() : current.dosage,
+      form: (trimmedForm != null && trimmedForm.isNotEmpty)
+          ? trimmedForm
+          : current.form,
+      frequency: frequency ?? current.frequency,
+      times: cleanTimes ?? current.times,
+      remindersEnabled: remindersEnabled ?? current.remindersEnabled,
+      notes: notes == null
+          ? current.notes
+          : (trimmedNotes!.isEmpty ? null : trimmedNotes),
+      clearNotes: notes != null && trimmedNotes!.isEmpty,
+    );
+    _medications[index] = updated;
+
+    // Preserve historical doses while syncing name/dosage and today's untaken slots.
+    final now = (_clock ?? DateTime.now)().toLocal();
+    for (var i = 0; i < _doses.length; i++) {
+      final dose = _doses[i];
+      if (dose.medicationId != id) continue;
+      _doses[i] = dose.copyWith(
+        medicationName: updated.name,
+        dosage: updated.dosage,
+        remindersEnabled: updated.remindersEnabled,
+        notes: updated.notes,
+        clearNotes: updated.notes == null,
+      );
+    }
+
+    if (cleanTimes != null) {
+      _doses.removeWhere(
+        (d) =>
+            d.medicationId == id &&
+            !d.isTaken &&
+            _isSameLocalDay(d.scheduledAt, now),
+      );
+      final takenTodayTimes = _doses
+          .where(
+            (d) =>
+                d.medicationId == id &&
+                d.isTaken &&
+                _isSameLocalDay(d.scheduledAt, now),
+          )
+          .map(
+            (d) =>
+                '${d.scheduledAt.hour.toString().padLeft(2, '0')}:'
+                '${d.scheduledAt.minute.toString().padLeft(2, '0')}',
+          )
+          .toSet();
+
+      for (final timeLabel in cleanTimes) {
+        final parsed = _parseTimeLabel(timeLabel);
+        final key = '${parsed.hour.toString().padLeft(2, '0')}:'
+            '${parsed.minute.toString().padLeft(2, '0')}';
+        if (takenTodayTimes.contains(key)) continue;
+        _doses.add(
+          MedicationDose(
+            id: _nextDoseId++,
+            medicationId: updated.id,
+            medicationName: updated.name,
+            dosage: updated.dosage,
+            scheduledAt: DateTime(
+              now.year,
+              now.month,
+              now.day,
+              parsed.hour,
+              parsed.minute,
+            ),
+            isTaken: false,
+            takenAt: null,
+            remindersEnabled: updated.remindersEnabled,
+            notes: updated.notes,
+          ),
+        );
+      }
+    }
+
+    return updated;
   }
 
   @override

@@ -33,6 +33,7 @@ void main() async {
   final glucoseProvider = GlucoseProvider(registry.glucoseService());
   final waterProvider = WaterProvider(registry.waterService());
   final exerciseProvider = ExerciseProvider(registry.exerciseService());
+  final medicationProvider = MedicationProvider(registry.medicationService());
   final mealProvider = MealProvider(registry.mealService());
   final notificationProvider =
       NotificationProvider(registry.notificationService());
@@ -48,6 +49,7 @@ void main() async {
       glucoseProvider: glucoseProvider,
       waterProvider: waterProvider,
       exerciseProvider: exerciseProvider,
+      medicationProvider: medicationProvider,
       mealProvider: mealProvider,
       notificationProvider: notificationProvider,
       riskProvider: riskProvider,

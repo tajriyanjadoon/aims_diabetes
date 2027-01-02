@@ -28,6 +28,10 @@ class _CountingMedicationService implements MedicationService {
       _inner.toggleDoseTaken(doseId);
 
   @override
+  Future<void> deleteDose(int medicationId, int doseId) =>
+      _inner.deleteDose(medicationId, doseId);
+
+  @override
   Future<Medication> addMedication({
     required String name,
     required String dosage,
@@ -38,6 +42,28 @@ class _CountingMedicationService implements MedicationService {
     String? notes,
   }) =>
       _inner.addMedication(
+        name: name,
+        dosage: dosage,
+        form: form,
+        frequency: frequency,
+        times: times,
+        remindersEnabled: remindersEnabled,
+        notes: notes,
+      );
+
+  @override
+  Future<Medication> updateMedication(
+    int id, {
+    String? name,
+    String? dosage,
+    String? form,
+    String? frequency,
+    List<String>? times,
+    bool? remindersEnabled,
+    String? notes,
+  }) =>
+      _inner.updateMedication(
+        id,
         name: name,
         dosage: dosage,
         form: form,
@@ -176,6 +202,31 @@ void main() {
         expect(provider.todayTotal, 4);
         expect(provider.weeklyTaken, 11);
         expect(provider.weeklyTotal, 13);
+      },
+    );
+
+    test(
+      'updateMedication updates regimen in place without duplicating and findByName matches case-insensitively',
+      () async {
+        final service = MockMedicationService(simulatedDelay: Duration.zero);
+        final provider = MedicationProvider(service);
+        await provider.loadToday();
+
+        final existing = provider.findByName('  metformin ');
+        expect(existing, isNotNull);
+        expect(existing!.id, 1);
+        expect(provider.findByName('Metformin', excludeId: 1), isNull);
+
+        final ok = await provider.updateMedication(
+          existing.id,
+          dosage: '1000 mg',
+        );
+        expect(ok, isTrue);
+        expect(provider.medications, hasLength(2));
+        expect(
+          provider.medications.firstWhere((m) => m.id == existing.id).dosage,
+          '1000 mg',
+        );
       },
     );
 

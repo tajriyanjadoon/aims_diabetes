@@ -19,13 +19,21 @@ import 'add_medication_screen.dart';
 /// loading/error/empty states, pull-to-refresh, and "+ Add medication"
 /// navigation to [AddMedicationScreen].
 class MedicationScreen extends StatefulWidget {
-  const MedicationScreen({super.key});
+  const MedicationScreen({
+    super.key,
+    this.clock,
+  });
+
+  /// Optional clock override for deterministic future-dose testing.
+  final DateTime Function()? clock;
 
   @override
   State<MedicationScreen> createState() => _MedicationScreenState();
 }
 
 class _MedicationScreenState extends State<MedicationScreen> {
+  static const String _notDueYetMessage = "This dose isn't due yet.";
+
   @override
   void initState() {
     super.initState();
@@ -35,15 +43,64 @@ class _MedicationScreenState extends State<MedicationScreen> {
     });
   }
 
+  DateTime _now(MedicationProvider provider) =>
+      (widget.clock?.call() ?? provider.now()).toLocal();
+
+  static bool _isUntimedDose(
+    MedicationDose dose,
+    List<Medication> medications,
+  ) {
+    for (final med in medications) {
+      if (med.id == dose.medicationId) {
+        return med.times.isEmpty;
+      }
+    }
+    return false;
+  }
+
+  static bool _isFuturePendingDose(
+    MedicationDose dose,
+    List<Medication> medications,
+    DateTime nowLocal,
+  ) {
+    if (dose.isTaken) return false;
+    if (_isUntimedDose(dose, medications)) return false;
+    return dose.scheduledAt.toLocal().isAfter(nowLocal);
+  }
+
+  static String _mapToggleError(String? raw) {
+    if (raw == null || raw.trim().isEmpty) {
+      return 'Unable to update dose. Please try again.';
+    }
+    final lower = raw.toLowerCase();
+    if (lower.contains("isn't due yet") ||
+        lower.contains('not due yet') ||
+        lower.contains('future')) {
+      return _notDueYetMessage;
+    }
+    return raw;
+  }
+
   Future<void> _onToggleDose(BuildContext context, MedicationDose dose) async {
     final provider = context.read<MedicationProvider>();
     if (provider.isSaving) return;
 
+    if (_isFuturePendingDose(dose, provider.medications, _now(provider))) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(_notDueYetMessage),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
     final ok = await provider.toggleDoseTaken(dose.id);
     if (!context.mounted || ok) return;
 
-    final message =
-        provider.errorMessage ?? 'Unable to update dose. Please try again.';
+    final message = _mapToggleError(provider.errorMessage);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -58,6 +115,21 @@ class _MedicationScreenState extends State<MedicationScreen> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => const AddMedicationScreen(),
+      ),
+    );
+    if (!context.mounted) return;
+    if (saved == true) {
+      await context.read<MedicationProvider>().loadToday(refresh: true);
+    }
+  }
+
+  Future<void> _openEditMedication(
+    BuildContext context,
+    Medication medication,
+  ) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => AddMedicationScreen(existingMedication: medication),
       ),
     );
     if (!context.mounted) return;
@@ -219,6 +291,33 @@ class _MedicationScreenState extends State<MedicationScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
+                SizedBox(
+                  height: 48,
+                  child: TextButton.icon(
+                    key: const Key('medication_edit_button'),
+                    onPressed: isSaving
+                        ? null
+                        : () {
+                            Navigator.of(sheetContext).pop();
+                            _openEditMedication(context, medication);
+                          },
+                    style: TextButton.styleFrom(
+                      backgroundColor: colors.bgPrimarySubtle,
+                      foregroundColor: colors.textBrand,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    label: Text(
+                      'Edit medication',
+                      style: AppTextStyles.labelStrong.copyWith(
+                        color: colors.textBrand,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 SizedBox(
                   height: 48,
                   child: TextButton.icon(
@@ -484,9 +583,18 @@ class _MedicationScreenState extends State<MedicationScreen> {
                       ),
                       itemBuilder: (context, index) {
                         final dose = doses[index];
+                        final nowLocal = _now(provider);
+                        final isUntimed = _isUntimedDose(dose, medications);
+                        final isFuture = _isFuturePendingDose(
+                          dose,
+                          medications,
+                          nowLocal,
+                        );
                         return MedicationDoseTile(
                           dose: dose,
                           enabled: !provider.isSaving,
+                          isFuture: isFuture,
+                          isUntimed: isUntimed,
                           onToggle: () => _onToggleDose(context, dose),
                         );
                       },
@@ -533,6 +641,7 @@ class _MedicationScreenState extends State<MedicationScreen> {
                     return MedicationRegimenTile(
                       medication: med,
                       onTap: () => _showRegimenDetailSheet(context, med),
+                      onDelete: () => confirmAndDeleteMedication(context, med),
                     );
                   },
                 ),

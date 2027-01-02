@@ -6,6 +6,7 @@ import '../../services/api_dashboard_service.dart';
 import '../../services/api_exercise_service.dart';
 import '../../services/api_glucose_service.dart';
 import '../../services/api_meal_service.dart';
+import '../../services/api_medication_service.dart';
 import '../../services/api_notification_service.dart';
 import '../../services/api_risk_service.dart';
 import '../../services/api_water_service.dart';
@@ -14,12 +15,14 @@ import '../../services/dashboard_service.dart';
 import '../../services/exercise_service.dart';
 import '../../services/glucose_service.dart';
 import '../../services/meal_service.dart';
+import '../../services/medication_service.dart';
 import '../../services/mock_analytics_service.dart';
 import '../../services/mock_auth_service.dart';
 import '../../services/mock_dashboard_service.dart';
 import '../../services/mock_exercise_service.dart';
 import '../../services/mock_glucose_service.dart';
 import '../../services/mock_meal_service.dart';
+import '../../services/mock_medication_service.dart';
 import '../../services/mock_notification_service.dart';
 import '../../services/mock_password_reset_service.dart';
 import '../../services/mock_risk_service.dart';
@@ -98,6 +101,7 @@ class ServiceRegistry {
     AppModule.glucose,
     AppModule.water,
     AppModule.exercise,
+    AppModule.medication,
     AppModule.meal,
     AppModule.notification,
     AppModule.risk,
@@ -181,6 +185,11 @@ class ServiceRegistry {
   ExerciseService exerciseService() => useReal(AppModule.exercise)
       ? ApiExerciseService(apiClient)
       : MockExerciseService();
+
+  /// Returns the active [MedicationService] implementation based on [useReal].
+  MedicationService medicationService() => useReal(AppModule.medication)
+      ? ApiMedicationService(apiClient)
+      : MockMedicationService();
 
   /// Returns the active [MealService] implementation based on [useReal].
   MealService mealService() => useReal(AppModule.meal)
