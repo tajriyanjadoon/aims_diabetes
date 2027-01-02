@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../services/api_dashboard_service.dart';
 import '../../services/api_exercise_service.dart';
 import '../../services/api_glucose_service.dart';
 import '../../services/api_meal_service.dart';
@@ -7,10 +8,12 @@ import '../../services/api_notification_service.dart';
 import '../../services/api_risk_service.dart';
 import '../../services/api_water_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/dashboard_service.dart';
 import '../../services/exercise_service.dart';
 import '../../services/glucose_service.dart';
 import '../../services/meal_service.dart';
 import '../../services/mock_auth_service.dart';
+import '../../services/mock_dashboard_service.dart';
 import '../../services/mock_exercise_service.dart';
 import '../../services/mock_glucose_service.dart';
 import '../../services/mock_meal_service.dart';
@@ -88,6 +91,7 @@ class ServiceRegistry {
   final Set<AppModule> integratedModules = const <AppModule>{
     AppModule.auth,
     AppModule.passwordReset,
+    AppModule.dashboard,
     AppModule.glucose,
     AppModule.water,
     AppModule.exercise,
@@ -153,6 +157,11 @@ class ServiceRegistry {
       useReal(AppModule.passwordReset)
           ? ApiPasswordResetService(apiClient)
           : MockPasswordResetService();
+
+  /// Returns the active [DashboardService] implementation based on [useReal].
+  DashboardService dashboardService() => useReal(AppModule.dashboard)
+      ? ApiDashboardService(apiClient)
+      : MockDashboardService();
 
   /// Returns the active [GlucoseService] implementation based on [useReal].
   GlucoseService glucoseService() => useReal(AppModule.glucose)

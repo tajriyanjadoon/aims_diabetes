@@ -29,6 +29,7 @@ void main() async {
   final authProvider = AuthProvider(registry.authService())..initialize();
   final passwordResetProvider =
       PasswordResetProvider(registry.passwordResetService());
+  final dashboardProvider = DashboardProvider(registry.dashboardService());
   final glucoseProvider = GlucoseProvider(registry.glucoseService());
   final waterProvider = WaterProvider(registry.waterService());
   final exerciseProvider = ExerciseProvider(registry.exerciseService());
@@ -42,6 +43,7 @@ void main() async {
     MyApp(
       authProvider: authProvider,
       passwordResetProvider: passwordResetProvider,
+      dashboardProvider: dashboardProvider,
       glucoseProvider: glucoseProvider,
       waterProvider: waterProvider,
       exerciseProvider: exerciseProvider,
