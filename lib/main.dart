@@ -35,6 +35,7 @@ void main() async {
   final mealProvider = MealProvider(registry.mealService());
   final notificationProvider =
       NotificationProvider(registry.notificationService());
+  final riskProvider = RiskProvider(registry.riskService());
   registry.onSessionExpired = authProvider.onSessionExpired;
 
   runApp(
@@ -46,6 +47,7 @@ void main() async {
       exerciseProvider: exerciseProvider,
       mealProvider: mealProvider,
       notificationProvider: notificationProvider,
+      riskProvider: riskProvider,
     ),
   );
 
