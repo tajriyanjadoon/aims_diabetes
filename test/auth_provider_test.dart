@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aims_diabetes/core/network/api_exception.dart';
@@ -9,6 +11,8 @@ import 'package:aims_diabetes/services/auth_service.dart';
 class FakeAuthService implements AuthService {
   bool sessionExists = false;
   UserModel? mockUser;
+  UserModel? cachedUser;
+  Completer<UserModel>? getCurrentUserCompleter;
   Exception? errorToThrow;
   Exception? getCurrentUserError;
   int loginCalls = 0;
@@ -17,8 +21,14 @@ class FakeAuthService implements AuthService {
   int getCurrentUserCalls = 0;
 
   @override
+  Future<UserModel?> getCachedUser() async => cachedUser;
+
+  @override
   Future<UserModel> getCurrentUser() async {
     getCurrentUserCalls++;
+    if (getCurrentUserCompleter != null) {
+      return getCurrentUserCompleter!.future;
+    }
     if (getCurrentUserError != null) throw getCurrentUserError!;
     if (errorToThrow != null) throw errorToThrow!;
     return mockUser ?? const UserModel(id: 1, name: 'Test User', email: 'test@example.com');
@@ -184,6 +194,105 @@ void main() {
       expect(authProvider.isAuthenticated, isFalse);
       expect(authProvider.currentUser, isNull);
       expect(fakeService.getCurrentUserCalls, 0);
+    });
+
+    test('initialize() shows cached user before refresh completes and updates on 200 refresh', () async {
+      const staleCached = UserModel(
+        id: 42,
+        name: 'Old Cached Name',
+        email: 'jane@example.com',
+      );
+      const freshFromApi = UserModel(
+        id: 42,
+        name: 'Fresh Backend Name',
+        email: 'jane@example.com',
+        age: 30,
+      );
+      final completer = Completer<UserModel>();
+      fakeService.sessionExists = true;
+      fakeService.cachedUser = staleCached;
+      fakeService.getCurrentUserCompleter = completer;
+
+      final observedNames = <String?>[];
+      authProvider.addListener(() {
+        observedNames.add(authProvider.currentUser?.name);
+      });
+
+      final initFuture = authProvider.initialize();
+      await Future<void>.delayed(Duration.zero);
+
+      // (a) Cached user is hydrated and notified BEFORE GET /users/me finishes.
+      expect(authProvider.currentUser?.name, 'Old Cached Name');
+      expect(authProvider.isAuthenticated, isTrue);
+      expect(observedNames, contains('Old Cached Name'));
+
+      // (b) Completing refresh updates currentUser to the fresh backend model.
+      completer.complete(freshFromApi);
+      await initFuture;
+
+      expect(authProvider.isCheckingSession, isFalse);
+      expect(authProvider.isAuthenticated, isTrue);
+      expect(authProvider.currentUser?.name, 'Fresh Backend Name');
+      expect(authProvider.currentUser?.age, 30);
+      expect(authProvider.errorMessage, isNull);
+    });
+
+    test('initialize() keeps cached user on failed non-401 refresh and logs out on 401', () async {
+      const cached = UserModel(
+        id: 42,
+        name: 'Cached Jane',
+        email: 'jane@example.com',
+      );
+
+      // (c) Non-401 failure preserves cached user and sets errorMessage only.
+      fakeService.sessionExists = true;
+      fakeService.cachedUser = cached;
+      fakeService.getCurrentUserError =
+          ApiException('Connection timed out. Please try again.');
+
+      await authProvider.initialize();
+
+      expect(authProvider.isCheckingSession, isFalse);
+      expect(authProvider.isAuthenticated, isTrue);
+      expect(authProvider.currentUser?.name, 'Cached Jane');
+      expect(authProvider.errorMessage, contains('timed out'));
+      expect(fakeService.logoutCalls, 0);
+
+      // (d) 401 still logs out and clears currentUser even when cache existed.
+      fakeService.getCurrentUserError =
+          ApiException('Session expired', statusCode: 401);
+
+      await authProvider.initialize();
+
+      expect(authProvider.isCheckingSession, isFalse);
+      expect(authProvider.isAuthenticated, isFalse);
+      expect(authProvider.currentUser, isNull);
+      expect(fakeService.logoutCalls, 1);
+    });
+
+    test('ensureCurrentUserLoaded() self-heals once when startup had no cache and failed', () async {
+      fakeService.sessionExists = true;
+      fakeService.cachedUser = null;
+      fakeService.getCurrentUserError =
+          ApiException('Connection timed out. Please try again.');
+
+      await authProvider.initialize();
+      expect(authProvider.isAuthenticated, isTrue);
+      expect(authProvider.currentUser, isNull);
+      expect(fakeService.getCurrentUserCalls, 1);
+
+      // Backend comes back; Home's ensureCurrentUserLoaded() retries once.
+      fakeService.getCurrentUserError = null;
+      fakeService.mockUser = sampleUser;
+
+      await authProvider.ensureCurrentUserLoaded();
+      expect(authProvider.currentUser?.name, sampleUser.name);
+      expect(authProvider.errorMessage, isNull);
+      expect(fakeService.getCurrentUserCalls, 2);
+
+      // Subsequent non-forced calls are no-ops once hydrated.
+      await authProvider.ensureCurrentUserLoaded();
+      expect(fakeService.getCurrentUserCalls, 2);
     });
 
     test('login() updates user, sets authenticated, and notifies listeners', () async {

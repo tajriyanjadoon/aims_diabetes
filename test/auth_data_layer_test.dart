@@ -12,6 +12,7 @@ import 'package:aims_diabetes/core/utils/profile_enum_mapper.dart';
 import 'package:aims_diabetes/models/user_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/services/auth_service.dart';
+import 'package:aims_diabetes/services/profile_cache.dart';
 
 // In-memory fake secure storage for test isolation
 class FakeSecureStorage extends FlutterSecureStorage {
@@ -563,16 +564,24 @@ void main() {
   });
 
   group('AuthService profile hydration & enum slug mapping', () {
+    late FakeSecureStorage fakeSecureStorage;
     late TokenStorage tokenStorage;
+    late ProfileCache profileCache;
     late int sessionExpiredCalls;
     late ApiClient apiClient;
     late AuthService authService;
 
     setUp(() {
-      tokenStorage = TokenStorage(storage: FakeSecureStorage());
+      fakeSecureStorage = FakeSecureStorage();
+      tokenStorage = TokenStorage(storage: fakeSecureStorage);
+      profileCache = ProfileCache(storage: fakeSecureStorage);
       sessionExpiredCalls = 0;
       apiClient = ApiClient(tokenStorage, () => sessionExpiredCalls++);
-      authService = AuthService(apiClient, tokenStorage);
+      authService = AuthService(
+        apiClient,
+        tokenStorage,
+        profileCache: profileCache,
+      );
     });
 
     test('getCurrentUser calls GET /users/me with Bearer token and parses UserModel', () async {
@@ -725,6 +734,85 @@ void main() {
       expect(ProfileEnumMapper.diabetesTypeToApi('unknown'), isNull);
       expect(ProfileEnumMapper.diabetesTypeToDisplay(null), isNull);
       expect(ProfileEnumMapper.diabetesTypeToDisplay('custom'), 'custom');
+    });
+
+    test('ProfileCache persists UserModel on login/getCurrentUser, keeps it on offline restart, updates on 200, and clears on logout/401', () async {
+      // 1. Login writes cached_user to secure storage.
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter((options) {
+        if (options.path == '/auth/login') {
+          return _jsonBody({
+            'access_token': 'acc_1',
+            'refresh_token': 'ref_1',
+            'token_type': 'bearer',
+            'expires_in': 3600,
+            'user': {
+              'id': 7,
+              'name': 'Sara Cached',
+              'email': 'sara@example.com',
+              'age': 31,
+              'gender': 'female',
+            },
+          }, 200);
+        }
+        return _jsonBody({'detail': 'Not found'}, 404);
+      });
+
+      final loggedIn = await authService.login(
+        email: 'sara@example.com',
+        password: 'Password1!',
+      );
+      expect(loggedIn.name, 'Sara Cached');
+      expect((await profileCache.read())?.name, 'Sara Cached');
+
+      // 2. Restart offline (timeout): initialize() loads cached user and keeps it.
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter((options) {
+        throw DioException.connectionTimeout(
+          timeout: const Duration(seconds: 10),
+          requestOptions: options,
+        );
+      });
+      final offlineRestartProvider = AuthProvider(authService);
+      await offlineRestartProvider.initialize();
+      expect(offlineRestartProvider.isAuthenticated, isTrue);
+      expect(offlineRestartProvider.currentUser?.name, 'Sara Cached');
+      expect(offlineRestartProvider.errorMessage, contains('timed out'));
+
+      // 3. Restart online (200): initialize() updates currentUser + re-caches.
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter((options) {
+        return _jsonBody({
+          'id': 7,
+          'name': 'Sara Fresh',
+          'email': 'sara@example.com',
+          'age': 32,
+          'gender': 'female',
+        }, 200);
+      });
+      final onlineRestartProvider = AuthProvider(authService);
+      await onlineRestartProvider.initialize();
+      expect(onlineRestartProvider.isAuthenticated, isTrue);
+      expect(onlineRestartProvider.currentUser?.name, 'Sara Fresh');
+      expect((await profileCache.read())?.name, 'Sara Fresh');
+
+      // 4. Logout clears cached_user alongside tokens.
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter(
+        (options) => _jsonBody({'status': 'ok'}, 200),
+      );
+      await authService.logout();
+      expect(await profileCache.read(), isNull);
+      expect(await tokenStorage.readAccess(), isNull);
+
+      // 5. 401 on restart clears cached_user + tokens and logs out.
+      await tokenStorage.save(access: 'revoked_acc', refresh: 'revoked_ref');
+      await profileCache.write(loggedIn);
+      apiClient.rawDio.httpClientAdapter = _StubHttpClientAdapter(
+        (options) => _jsonBody({'detail': 'Session revoked'}, 401),
+      );
+      final revokedRestartProvider = AuthProvider(authService);
+      await revokedRestartProvider.initialize();
+      expect(revokedRestartProvider.isAuthenticated, isFalse);
+      expect(revokedRestartProvider.currentUser, isNull);
+      expect(await profileCache.read(), isNull);
+      expect(await tokenStorage.readAccess(), isNull);
     });
   });
 }

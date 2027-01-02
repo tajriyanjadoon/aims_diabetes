@@ -26,6 +26,9 @@ class _SettingsStubAuthService implements AuthService {
   String? lastNewPassword;
 
   @override
+  Future<UserModel?> getCachedUser() async => null;
+
+  @override
   Future<UserModel> getCurrentUser() async => dummyUser;
 
   @override

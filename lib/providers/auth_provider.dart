@@ -23,6 +23,8 @@ class AuthProvider extends ChangeNotifier {
   bool _isAuthenticated = false;
   bool _isLoading = false;
   bool _isSaving = false;
+  bool _isRefreshingUser = false;
+  bool _didStartupProfileRetry = false;
   UserModel? _currentUser;
   String? _errorMessage;
   String? _successMessage;
@@ -64,9 +66,11 @@ class AuthProvider extends ChangeNotifier {
   // ── Actions ───────────────────────────────────────────────────────────────
 
   /// Called once during app startup to check if a stored session exists in
-  /// secure storage and, if so, hydrate [currentUser] from the backend.
+  /// secure storage, immediately hydrate [currentUser] from the local profile
+  /// cache if present, and refresh from `GET /users/me`.
   Future<void> initialize() async {
     _isCheckingSession = true;
+    _didStartupProfileRetry = false;
     _errorMessage = null;
     notifyListeners();
 
@@ -78,8 +82,23 @@ class AuthProvider extends ChangeNotifier {
         return;
       }
 
+      // 1. Hydrate immediately from local profile cache so greeting/profile
+      //    render without waiting on the network refresh.
       try {
-        _currentUser = await _service.getCurrentUser();
+        final cached = await _service.getCachedUser();
+        if (cached != null) {
+          _currentUser = cached;
+          _isAuthenticated = true;
+          notifyListeners();
+        }
+      } catch (_) {
+        // Best-effort cache read; proceed with network refresh.
+      }
+
+      // 2. Refresh profile from the backend.
+      try {
+        final fresh = await _service.getCurrentUser();
+        _currentUser = fresh;
         _isAuthenticated = true;
       } on ApiException catch (e) {
         if (e.isUnauthorized) {
@@ -93,7 +112,7 @@ class AuthProvider extends ChangeNotifier {
           _errorMessage = e.message;
         } else {
           // Transient / network / rate-limit / server failure: preserve the
-          // stored session instead of logging the user out.
+          // stored session and any cached user instead of blanking or logging out.
           _isAuthenticated = true;
           _errorMessage = e.message;
         }
@@ -107,6 +126,43 @@ class AuthProvider extends ChangeNotifier {
       _errorMessage = e is ApiException ? e.message : e.toString();
     } finally {
       _isCheckingSession = false;
+      notifyListeners();
+    }
+  }
+
+  /// Retries fetching `GET /users/me` once when authenticated with no hydrated
+  /// [currentUser] (e.g. cold startup timing miss with no local cache), or
+  /// forces a refresh when [force] is `true` (e.g. Home pull-to-refresh).
+  Future<void> ensureCurrentUserLoaded({bool force = false}) async {
+    if (!_isAuthenticated || _isCheckingSession || _isRefreshingUser) return;
+    if (!force && (_currentUser != null || _didStartupProfileRetry)) return;
+
+    _isRefreshingUser = true;
+    if (!force) {
+      _didStartupProfileRetry = true;
+    }
+
+    try {
+      final fresh = await _service.getCurrentUser();
+      _currentUser = fresh;
+      _errorMessage = null;
+    } on ApiException catch (e) {
+      if (e.isUnauthorized) {
+        try {
+          await _service.logout();
+        } catch (_) {
+          // Best-effort cleanup.
+        }
+        _isAuthenticated = false;
+        _currentUser = null;
+        _errorMessage = e.message;
+      } else {
+        _errorMessage = e.message;
+      }
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isRefreshingUser = false;
       notifyListeners();
     }
   }

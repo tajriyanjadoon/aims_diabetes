@@ -3,16 +3,22 @@ import '../core/network/api_exception.dart';
 import '../core/network/token_storage.dart';
 import '../core/utils/profile_enum_mapper.dart';
 import '../models/user_model.dart';
+import 'profile_cache.dart';
 
 /// Service responsible for authentication and identity against the FastAPI backend.
 ///
 /// Communicates through [ApiClient] and stores tokens securely using [TokenStorage].
 /// All network failures surface as [ApiException].
 class AuthService {
-  AuthService(this._apiClient, this._tokenStorage);
+  AuthService(
+    this._apiClient,
+    this._tokenStorage, {
+    ProfileCache? profileCache,
+  }) : _profileCache = profileCache ?? ProfileCache();
 
   final ApiClient _apiClient;
   final TokenStorage _tokenStorage;
+  final ProfileCache _profileCache;
 
   /// Registers a new user with [name], [email], and [password].
   ///
@@ -51,7 +57,9 @@ class AuthService {
       },
     );
 
-    return _handleAuthResponse(response);
+    final user = await _handleAuthResponse(response);
+    await _profileCache.write(user);
+    return user;
   }
 
   /// Manually refreshes the JWT access token using the stored refresh token.
@@ -116,6 +124,9 @@ class AuthService {
     }
   }
 
+  /// Reads the last locally cached [UserModel] from secure storage, if any.
+  Future<UserModel?> getCachedUser() => _profileCache.read();
+
   /// Fetches the signed-in user's profile from `GET /users/me`.
   Future<UserModel> getCurrentUser() async {
     final response = await _apiClient.get('/users/me');
@@ -124,7 +135,9 @@ class AuthService {
       throw ApiException('Unexpected response format from profile endpoint');
     }
 
-    return UserModel.fromJson(response);
+    final user = UserModel.fromJson(response);
+    await _profileCache.write(user);
+    return user;
   }
 
   /// Updates the signed-in user's profile fields and returns the updated [UserModel].
@@ -158,7 +171,9 @@ class AuthService {
       throw ApiException('Unexpected response format from profile endpoint');
     }
 
-    return UserModel.fromJson(response);
+    final updated = UserModel.fromJson(response);
+    await _profileCache.write(updated);
+    return updated;
   }
 
   /// Checks if an active session exists (i.e. access token is present).
@@ -180,6 +195,7 @@ class AuthService {
       // failure so local logout always proceeds.
     } finally {
       await _tokenStorage.clear();
+      await _profileCache.clear();
     }
   }
 

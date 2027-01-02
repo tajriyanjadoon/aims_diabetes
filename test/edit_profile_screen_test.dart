@@ -35,6 +35,9 @@ class _RecordingAuthService implements AuthService {
   String? lastDiabetesType;
 
   @override
+  Future<UserModel?> getCachedUser() async => null;
+
+  @override
   Future<UserModel> getCurrentUser() async => _user;
 
   @override

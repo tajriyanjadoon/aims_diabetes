@@ -15,6 +15,9 @@ class FakeAuthService implements AuthService {
   bool sessionExists = false;
 
   @override
+  Future<UserModel?> getCachedUser() async => null;
+
+  @override
   Future<UserModel> getCurrentUser() async {
     return const UserModel(
       id: 1,

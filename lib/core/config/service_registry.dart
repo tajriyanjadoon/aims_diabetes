@@ -12,6 +12,7 @@ import '../../services/mock_glucose_service.dart';
 import '../../services/mock_password_reset_service.dart';
 import '../../services/mock_water_service.dart';
 import '../../services/password_reset_service.dart';
+import '../../services/profile_cache.dart';
 import '../../services/water_service.dart';
 import '../network/api_client.dart';
 import '../network/token_storage.dart';
@@ -30,10 +31,12 @@ class ServiceRegistry {
     bool Function(AppModule module)? useMockForOverride,
     TokenStorage? tokenStorage,
     ApiClient? apiClient,
+    ProfileCache? profileCache,
   })  : _useMocksOverride = useMocksOverride,
         _useMockForOverride = useMockForOverride,
         _tokenStorage = tokenStorage,
         _apiClient = apiClient,
+        _profileCache = profileCache,
         _initialized = tokenStorage != null && apiClient != null;
 
   /// Creates an isolated [ServiceRegistry] instance for unit testing
@@ -44,12 +47,14 @@ class ServiceRegistry {
     bool Function(AppModule module)? useMockFor,
     TokenStorage? tokenStorage,
     ApiClient? apiClient,
+    ProfileCache? profileCache,
   }) =>
       ServiceRegistry._(
         useMocksOverride: useMocks,
         useMockForOverride: useMockFor,
         tokenStorage: tokenStorage,
         apiClient: apiClient,
+        profileCache: profileCache,
       );
 
   /// Lazy singleton accessor; does not allocate networking dependencies until
@@ -62,6 +67,7 @@ class ServiceRegistry {
   bool _initialized = false;
   TokenStorage? _tokenStorage;
   ApiClient? _apiClient;
+  final ProfileCache? _profileCache;
 
   /// Hook invoked when [ApiClient] fails to refresh an expired session.
   ///
@@ -127,7 +133,7 @@ class ServiceRegistry {
 
   /// Returns the active [AuthService] implementation based on [useReal].
   AuthService authService() => useReal(AppModule.auth)
-      ? AuthService(apiClient, tokenStorage)
+      ? AuthService(apiClient, tokenStorage, profileCache: _profileCache)
       : MockAuthService();
 
   /// Returns the active [PasswordResetService] implementation based on [useReal].
