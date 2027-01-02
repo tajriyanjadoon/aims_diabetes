@@ -1,8 +1,78 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/notification_model.dart';
+import '../../providers/notification_provider.dart';
+
+/// Prompts the user to confirm deleting [item], invokes
+/// [NotificationProvider.deleteNotification], and surfaces any failure in a
+/// floating SnackBar.
+Future<void> confirmAndDeleteNotification(
+  BuildContext context,
+  NotificationItem item,
+) async {
+  final provider = context.read<NotificationProvider>();
+  if (provider.isUpdating) return;
+
+  final colors = context.appColors;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: colors.bgSurface,
+      title: Text(
+        'Delete notification?',
+        style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+      ),
+      content: Text(
+        "This can't be undone.",
+        style: AppTextStyles.bodyDefault.copyWith(
+          color: colors.textSecondary,
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('notification_cancel_delete_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(
+            'Cancel',
+            style: AppTextStyles.labelStrong.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+        TextButton(
+          key: const Key('notification_confirm_delete_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(
+            'Delete',
+            style: AppTextStyles.labelStrong.copyWith(
+              color: colors.dangerText,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true || !context.mounted) return;
+  if (provider.isUpdating) return;
+
+  final ok = await provider.deleteNotification(item.id);
+  if (!ok && context.mounted) {
+    final message = provider.errorMessage ??
+        'Unable to delete notification. Please try again.';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+}
 
 /// Single notification card matching Figma `16 · Notifications` (`54:409`–`54:457`).
 ///
@@ -14,11 +84,13 @@ class NotificationTile extends StatelessWidget {
     super.key,
     required this.item,
     required this.onTap,
+    this.onDelete,
     this.now,
   });
 
   final NotificationItem item;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   /// Optional reference clock for relative timestamp formatting (defaults to
   /// `DateTime.now()`).
@@ -150,6 +222,26 @@ class NotificationTile extends StatelessWidget {
                     color: colors.bgPrimary,
                     shape: BoxShape.circle,
                   ),
+                ),
+              ],
+              if (onDelete != null) ...[
+                const SizedBox(width: AppSpacing.xxs),
+                IconButton(
+                  key: Key('notification_delete_button_${item.id}'),
+                  onPressed: onDelete,
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 19,
+                    color: colors.textTertiary,
+                  ),
+                  tooltip: 'Delete notification',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  splashRadius: 18,
                 ),
               ],
             ],
