@@ -43,7 +43,7 @@ class _TodayDoseSlot {
   });
 
   final int medicationId;
-  final String scheduledTime;
+  final String? scheduledTime;
   final MedicationDose dose;
 }
 
@@ -256,6 +256,7 @@ class ApiMedicationService implements MedicationService {
   }
 
   /// Partially updates an existing medication (`PUT /medications/{id}`).
+  @override
   Future<Medication> updateMedication(
     int id, {
     String? name,
@@ -263,12 +264,15 @@ class ApiMedicationService implements MedicationService {
     String? form,
     String? frequency,
     List<String>? times,
+    bool? remindersEnabled,
+    String? notes,
     String? instructions,
     DateTime? startDate,
     DateTime? endDate,
     bool? active,
   }) async {
     try {
+      final resolvedInstructions = instructions ?? notes;
       final payload = <String, dynamic>{
         if (name != null) 'name': name.trim(),
         if (dosage != null) 'dosage': dosage.trim(),
@@ -279,7 +283,8 @@ class ApiMedicationService implements MedicationService {
               .map(normalizeTimeTo24Hour)
               .where((t) => t.isNotEmpty)
               .toList(growable: false),
-        if (instructions != null) 'instructions': instructions.trim(),
+        if (resolvedInstructions != null)
+          'instructions': resolvedInstructions.trim(),
         'start_date': ?startDate?.toUtc().toIso8601String(),
         'end_date': ?endDate?.toUtc().toIso8601String(),
         'active': ?active,
@@ -385,6 +390,8 @@ class ApiMedicationService implements MedicationService {
   /// Records a taken or skipped dose via `POST /medications/{id}/doses`.
   ///
   /// [status] is normalized to strictly lowercase `'taken'` or `'skipped'`.
+  /// Sends `tz_offset` so the server validates future slots and day boundaries
+  /// against the user's local calendar day.
   Future<MedicationDose> recordDose(
     int medicationId, {
     String? scheduledTime,
@@ -404,9 +411,11 @@ class ApiMedicationService implements MedicationService {
         'taken_at': ?takenAt?.toUtc().toIso8601String(),
       };
 
+      final tzOffset = _clock().timeZoneOffset.inMinutes;
       final response = await _apiClient.post(
         '/medications/$medicationId/doses',
         data: payload,
+        queryParameters: <String, dynamic>{'tz_offset': tzOffset},
       );
 
       if (response is! Map) {
@@ -420,14 +429,24 @@ class ApiMedicationService implements MedicationService {
         fallbackMedicationId: medicationId,
         fallbackScheduledTime: normalizedTime,
       );
-      final resolvedTime = normalizedTime ??
-          _formatTime24Hour(mapped.scheduledAt);
       _todaySlotsByDoseId[mapped.id] = _TodayDoseSlot(
         medicationId: mapped.medicationId,
-        scheduledTime: resolvedTime,
+        scheduledTime: normalizedTime,
         dose: mapped,
       );
       return mapped;
+    } catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Deletes a single recorded dose (`DELETE /medications/{id}/doses/{doseId}`)
+  /// so its slot returns to pending without affecting the medication regimen.
+  @override
+  Future<void> deleteDose(int medicationId, int doseId) async {
+    try {
+      await _apiClient.delete('/medications/$medicationId/doses/$doseId');
+      _todaySlotsByDoseId.remove(doseId);
     } catch (e) {
       throw ApiException.from(e);
     }
@@ -448,12 +467,33 @@ class ApiMedicationService implements MedicationService {
         );
       }
 
-      final nextStatus = slot.dose.isTaken ? 'skipped' : 'taken';
+      // Already taken with a real backend dose_id -> untake via DELETE so the
+      // slot returns cleanly to pending (never POST status:"skipped").
+      if (slot.dose.isTaken && doseId > 0) {
+        await deleteDose(slot.medicationId, doseId);
+        final syntheticId = _syntheticDoseId(
+          slot.medicationId,
+          slot.scheduledTime,
+        );
+        final pendingDose = slot.dose.copyWith(
+          id: syntheticId,
+          isTaken: false,
+          clearTakenAt: true,
+        );
+        _todaySlotsByDoseId[syntheticId] = _TodayDoseSlot(
+          medicationId: slot.medicationId,
+          scheduledTime: slot.scheduledTime,
+          dose: pendingDose,
+        );
+        return pendingDose;
+      }
+
+      // Pending / not taken (or synthetic negative doseId) -> record taken.
       final recorded = await recordDose(
         slot.medicationId,
         scheduledTime: slot.scheduledTime,
-        status: nextStatus,
-        takenAt: nextStatus == 'taken' ? _clock() : null,
+        status: 'taken',
+        takenAt: _clock(),
       );
 
       final enriched = recorded.copyWith(
@@ -714,12 +754,14 @@ class ApiMedicationService implements MedicationService {
     final json = Map<String, dynamic>.from(raw);
     final medicationId = _asInt(json['medication_id']) ?? 0;
     final cachedMed = _medicationsById[medicationId];
-    final timeStr = normalizeTimeTo24Hour(
-      (json['time'] as String?) ??
-          (json['scheduled_time'] as String?) ??
-          '08:00',
-    );
-    final scheduledAt = _combineLocalDateAndTime(scheduleDay, timeStr);
+    final rawTime =
+        (json['time'] as String?) ?? (json['scheduled_time'] as String?);
+    final timeStr = (rawTime != null && rawTime.trim().isNotEmpty)
+        ? normalizeTimeTo24Hour(rawTime)
+        : null;
+    final scheduledAt = timeStr != null
+        ? _combineLocalDateAndTime(scheduleDay, timeStr)
+        : DateTime(scheduleDay.year, scheduleDay.month, scheduleDay.day);
     final status =
         ((json['status'] as String?) ?? 'pending').trim().toLowerCase();
     final isTaken = status == 'taken';
@@ -796,7 +838,10 @@ class ApiMedicationService implements MedicationService {
     );
   }
 
-  static int _syntheticDoseId(int medicationId, String hhmm) {
+  static int _syntheticDoseId(int medicationId, String? hhmm) {
+    if (hhmm == null || hhmm.isEmpty) {
+      return -(medicationId * 10000 + 9999);
+    }
     final parts = hhmm.split(':');
     final hour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 0) : 0;
     final minute = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;

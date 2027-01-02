@@ -13,10 +13,17 @@ import '../services/mock_medication_service.dart';
 /// to [MockMedicationService] for offline development unless a custom
 /// [MedicationService] is injected.
 class MedicationProvider extends ChangeNotifier {
-  MedicationProvider([MedicationService? service])
-      : _service = service ?? MockMedicationService();
+  MedicationProvider([
+    MedicationService? service,
+    DateTime Function()? clock,
+  ])  : _service = service ?? MockMedicationService(),
+        _clock = clock ?? DateTime.now;
 
   final MedicationService _service;
+  final DateTime Function() _clock;
+
+  /// Current local timestamp (injectable for deterministic testing).
+  DateTime now() => _clock();
 
   bool _isLoading = false;
   bool _isSaving = false;
@@ -158,6 +165,66 @@ class MedicationProvider extends ChangeNotifier {
 
     try {
       await _service.addMedication(
+        name: name,
+        dosage: dosage,
+        form: form,
+        frequency: frequency,
+        times: times,
+        remindersEnabled: remindersEnabled,
+        notes: notes,
+      );
+      _medications = await _service.getMedications();
+      _todayDoses = await _service.getTodayDoses();
+      _recentDoses = await _service.getRecentDoses();
+      _summary = await _service.getSummary();
+      _hasLoaded = true;
+      return true;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      return false;
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
+  }
+
+  /// Returns an existing medication matching [name] (trimmed,
+  /// case-insensitive), or `null` if none exists. Optionally excludes
+  /// [excludeId] when editing.
+  Medication? findByName(String name, {int? excludeId}) {
+    final target = name.trim().toLowerCase();
+    if (target.isEmpty) return null;
+    for (final med in _medications) {
+      if (excludeId != null && med.id == excludeId) continue;
+      if (med.name.trim().toLowerCase() == target) return med;
+    }
+    return null;
+  }
+
+  /// Updates an existing medication regimen by [id] (`PUT /medications/{id}`)
+  /// and refreshes regimens, today's doses, and summary while preserving
+  /// existing dose history.
+  ///
+  /// Returns `true` on success or `false` on failure (with [errorMessage] set).
+  Future<bool> updateMedication(
+    int id, {
+    String? name,
+    String? dosage,
+    String? form,
+    String? frequency,
+    List<String>? times,
+    bool? remindersEnabled,
+    String? notes,
+  }) async {
+    if (_isSaving) return false;
+
+    _isSaving = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _service.updateMedication(
+        id,
         name: name,
         dosage: dosage,
         form: form,

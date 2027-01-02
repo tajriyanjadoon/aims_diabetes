@@ -16,8 +16,13 @@ abstract class MedicationService {
   /// newest-first by [MedicationDose.scheduledAt].
   Future<List<MedicationDose>> getRecentDoses();
 
-  /// Flips [MedicationDose.isTaken] for [doseId] and sets or clears `takenAt`.
+  /// Flips [MedicationDose.isTaken] for [doseId]: records a taken dose when
+  /// pending, or deletes the recorded dose back to pending when already taken.
   Future<MedicationDose> toggleDoseTaken(int doseId);
+
+  /// Deletes a single recorded dose instance (`DELETE /medications/{id}/doses/{doseId}`),
+  /// returning its scheduled slot to pending without deleting the medication.
+  Future<void> deleteDose(int medicationId, int doseId);
 
   /// Adds a new medication regimen and generates today's untaken dose entries
   /// from [times].
@@ -28,6 +33,18 @@ abstract class MedicationService {
     required String frequency,
     required List<String> times,
     bool remindersEnabled = true,
+    String? notes,
+  });
+
+  /// Updates an existing medication regimen by [id] (`PUT /medications/{id}`).
+  Future<Medication> updateMedication(
+    int id, {
+    String? name,
+    String? dosage,
+    String? form,
+    String? frequency,
+    List<String>? times,
+    bool? remindersEnabled,
     String? notes,
   });
 

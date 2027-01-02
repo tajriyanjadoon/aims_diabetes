@@ -3,19 +3,31 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
+import '../../models/medication_model.dart';
 import '../../providers/medication_provider.dart';
 import '../../widgets/common/app_text_field.dart';
 import '../../widgets/common/primary_button.dart';
 import '../../widgets/medication/frequency_selector.dart';
 
-/// Add Medication screen (Figma `21 · Add Medication`, node `59:459`).
+/// Add / Edit Medication screen (Figma `21 · Add Medication`, node `59:459`).
 ///
 /// Collects medication name, dose, form, schedule frequency (`Once daily`,
 /// `Twice daily`, `3× daily`), frequency-synced scheduled times editable via
-/// `showTimePicker`, and a reminders toggle, then persists via
-/// [MedicationProvider.addMedication].
+/// `showTimePicker`, and a reminders toggle.
+///
+/// - When [existingMedication] is `null`, creates a new regimen via
+///   [MedicationProvider.addMedication] (`POST /medications`) with a
+///   duplicate-name guard offering to edit the existing regimen instead.
+/// - When [existingMedication] is provided, prefills all fields and saves via
+///   [MedicationProvider.updateMedication] (`PUT /medications/{id}`).
 class AddMedicationScreen extends StatefulWidget {
-  const AddMedicationScreen({super.key});
+  const AddMedicationScreen({
+    super.key,
+    this.existingMedication,
+  });
+
+  /// Existing regimen to edit (`PUT /medications/{id}`), or `null` to add new.
+  final Medication? existingMedication;
 
   @override
   State<AddMedicationScreen> createState() => _AddMedicationScreenState();
@@ -27,11 +39,74 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
   final _doseController = TextEditingController();
   final _formController = TextEditingController(text: 'Tablet');
 
+  Medication? _editingMedication;
   String _selectedFrequency = FrequencySelector.defaultOptions[1]; // Twice daily
   List<TimeOfDay> _times = _defaultTimesForFrequency(
     FrequencySelector.defaultOptions[1],
   );
   bool _remindersEnabled = true;
+
+  bool get _isEditMode => _editingMedication != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingMedication;
+    if (existing != null) {
+      _applyMedicationToFields(existing);
+    }
+  }
+
+  void _applyMedicationToFields(Medication medication) {
+    _editingMedication = medication;
+    _nameController.text = medication.name;
+    _doseController.text = medication.dosage;
+    _formController.text =
+        medication.form.trim().isNotEmpty ? medication.form : 'Tablet';
+    _selectedFrequency = _resolveFrequencyOption(
+      medication.frequency,
+      medication.times.length,
+    );
+    _times = medication.times.isNotEmpty
+        ? medication.times.map(_parseTimeOfDay).toList()
+        : _defaultTimesForFrequency(_selectedFrequency);
+    _remindersEnabled = medication.remindersEnabled;
+  }
+
+  static String _resolveFrequencyOption(String raw, int timesCount) {
+    if (FrequencySelector.defaultOptions.contains(raw)) return raw;
+    final lower = raw.trim().toLowerCase().replaceAll('×', 'x');
+    if (lower == 'once_daily' || lower == 'once daily') {
+      return FrequencySelector.defaultOptions[0];
+    }
+    if (lower == 'twice_daily' || lower == 'twice daily') {
+      return FrequencySelector.defaultOptions[1];
+    }
+    if (lower == 'three_times_daily' ||
+        lower == 'three times daily' ||
+        lower == '3x daily') {
+      return FrequencySelector.defaultOptions[2];
+    }
+    if (timesCount == 1) return FrequencySelector.defaultOptions[0];
+    if (timesCount >= 3) return FrequencySelector.defaultOptions[2];
+    return FrequencySelector.defaultOptions[1];
+  }
+
+  static TimeOfDay _parseTimeOfDay(String raw) {
+    final trimmed = raw.trim().toUpperCase();
+    final match = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?$')
+        .firstMatch(trimmed);
+    if (match == null) return const TimeOfDay(hour: 8, minute: 0);
+    var hour = int.tryParse(match.group(1)!) ?? 8;
+    final minute = (int.tryParse(match.group(2)!) ?? 0).clamp(0, 59);
+    final period = match.group(3);
+    if (period == 'AM') {
+      if (hour == 12) hour = 0;
+    } else if (period == 'PM') {
+      if (hour < 12) hour += 12;
+    }
+    return TimeOfDay(hour: hour.clamp(0, 23), minute: minute);
+  }
 
   @override
   void dispose() {
@@ -109,13 +184,70 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_times.isEmpty) return;
 
+    final trimmedName = _nameController.text.trim();
+    final trimmedDose = _doseController.text.trim();
     final formText = _formController.text.trim();
+    final resolvedForm = formText.isEmpty ? 'Tablet' : formText;
+    final formattedTimes =
+        _times.map(_format24HourTime).toList(growable: false);
+
+    if (_isEditMode) {
+      final editing = _editingMedication!;
+      final ok = await provider.updateMedication(
+        editing.id,
+        name: trimmedName,
+        dosage: trimmedDose,
+        form: resolvedForm,
+        frequency: _selectedFrequency,
+        times: formattedTimes,
+        remindersEnabled: _remindersEnabled,
+        notes: editing.notes,
+      );
+
+      if (!mounted) return;
+
+      if (ok) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Medication updated'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        Navigator.of(context).pop(true);
+      } else {
+        final message = provider.errorMessage ??
+            'Unable to update medication. Please try again.';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(message),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+      return;
+    }
+
+    // ADD mode duplicate guard: prevent silently creating a second row with
+    // the same name (trimmed, case-insensitive) and offer to edit instead.
+    final duplicate = provider.findByName(trimmedName);
+    if (duplicate != null) {
+      final editExisting = await _showDuplicateMedicationDialog(duplicate);
+      if (editExisting == true && mounted) {
+        setState(() => _applyMedicationToFields(duplicate));
+      }
+      return;
+    }
+
     final ok = await provider.addMedication(
-      name: _nameController.text.trim(),
-      dosage: _doseController.text.trim(),
-      form: formText.isEmpty ? 'Tablet' : formText,
+      name: trimmedName,
+      dosage: trimmedDose,
+      form: resolvedForm,
       frequency: _selectedFrequency,
-      times: _times.map(_format24HourTime).toList(growable: false),
+      times: formattedTimes,
       remindersEnabled: _remindersEnabled,
       notes: null,
     );
@@ -146,6 +278,49 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
     }
   }
 
+  Future<bool?> _showDuplicateMedicationDialog(Medication existing) {
+    final colors = context.appColors;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('medication_duplicate_dialog'),
+        backgroundColor: colors.bgSurface,
+        title: Text(
+          'Medication already exists',
+          style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+        ),
+        content: Text(
+          '${existing.name} is already in your medications. Would you like to edit it instead?',
+          style: AppTextStyles.bodyDefault.copyWith(
+            color: colors.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('medication_duplicate_cancel_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              'Cancel',
+              style: AppTextStyles.labelStrong.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('medication_duplicate_edit_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Edit existing',
+              style: AppTextStyles.labelStrong.copyWith(
+                color: colors.textBrand,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -160,6 +335,7 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
         child: Column(
           children: [
             _AddMedicationAppBar(
+              title: _isEditMode ? 'Edit Medication' : 'Add Medication',
               onBack: () => Navigator.of(context).maybePop(),
             ),
             Expanded(
@@ -357,6 +533,7 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
               ),
             ),
             _StickySaveMedicationBar(
+              buttonText: _isEditMode ? 'Save changes' : 'Save medication',
               isLoading: isSaving,
               onSavePressed: _onSavePressed,
             ),
@@ -368,8 +545,12 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
 }
 
 class _AddMedicationAppBar extends StatelessWidget {
-  const _AddMedicationAppBar({required this.onBack});
+  const _AddMedicationAppBar({
+    required this.title,
+    required this.onBack,
+  });
 
+  final String title;
   final VoidCallback onBack;
 
   @override
@@ -409,7 +590,7 @@ class _AddMedicationAppBar extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              'Add Medication',
+              title,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -475,10 +656,12 @@ class _TimeSlotChip extends StatelessWidget {
 
 class _StickySaveMedicationBar extends StatelessWidget {
   const _StickySaveMedicationBar({
+    required this.buttonText,
     required this.isLoading,
     required this.onSavePressed,
   });
 
+  final String buttonText;
   final bool isLoading;
   final VoidCallback onSavePressed;
 
@@ -504,7 +687,7 @@ class _StickySaveMedicationBar extends StatelessWidget {
           ),
           child: PrimaryButton(
             key: const Key('add_medication_save_button'),
-            text: 'Save medication',
+            text: buttonText,
             isLoading: isLoading,
             onPressed: onSavePressed,
           ),

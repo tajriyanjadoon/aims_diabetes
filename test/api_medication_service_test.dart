@@ -389,7 +389,7 @@ void main() {
     );
 
     test(
-      'recordDose and toggleDoseTaken send strictly lowercase taken/skipped status and HH:MM scheduled_time',
+      'recordDose sends lowercase status + tz_offset, and toggleDoseTaken deletes real dose_id on untake (no skipped POST)',
       () async {
         final adapter = _StubHttpClientAdapter((options) {
           if (options.method == 'GET' && options.path == '/medications/today') {
@@ -422,18 +422,22 @@ void main() {
           if (options.method == 'POST' && options.path == '/medications/1/doses') {
             final body = options.data as Map<String, dynamic>;
             return _jsonBody({
-              'id': body['status'] == 'taken' ? 777 : 778,
+              'id': 777,
               'medication_id': 1,
               'scheduled_time': body['scheduled_time'],
               'status': body['status'],
               'taken_at': '2026-11-30T14:15:00Z',
             }, 201);
           }
+          if (options.method == 'DELETE' &&
+              options.path == '/medications/1/doses/501') {
+            return _emptyBody(204);
+          }
           return _jsonBody({'detail': 'Not found'}, 404);
         });
         apiClient.rawDio.httpClientAdapter = adapter;
 
-        // Direct recordDose normalizes Title Case / uppercase status to lowercase
+        // Direct recordDose normalizes uppercase status to lowercase and sends tz_offset
         final direct = await service.recordDose(
           1,
           scheduledTime: '8:00 AM',
@@ -442,6 +446,7 @@ void main() {
         );
         expect(adapter.requests[0].method, 'POST');
         expect(adapter.requests[0].path, '/medications/1/doses');
+        expect(adapter.requests[0].queryParameters['tz_offset'], isA<int>());
         expect(adapter.requests[0].data, {
           'scheduled_time': '08:00',
           'status': 'taken',
@@ -454,25 +459,84 @@ void main() {
         final today = await service.getTodayDoses();
         final takenSlot = today[0];
         final pendingSlot = today[1];
+        expect(takenSlot.id, 501);
+        expect(pendingSlot.id, isNegative);
 
-        // Pending -> toggle sends lowercase "taken"
+        // Pending (synthetic negative id) -> toggle POSTs status "taken"
         final markedTaken = await service.toggleDoseTaken(pendingSlot.id);
         final markTakenBody = adapter.requests[2].data as Map<String, dynamic>;
+        expect(adapter.requests[2].method, 'POST');
         expect(adapter.requests[2].path, '/medications/1/doses');
+        expect(adapter.requests[2].queryParameters['tz_offset'], isA<int>());
         expect(markTakenBody['scheduled_time'], '20:00');
         expect(markTakenBody['status'], 'taken');
+        expect(markedTaken.id, 777);
         expect(markedTaken.isTaken, isTrue);
         expect(markedTaken.medicationName, 'Metformin');
 
-        // Taken -> toggle sends lowercase "skipped"
-        final markedSkipped = await service.toggleDoseTaken(takenSlot.id);
-        final markSkippedBody =
-            adapter.requests[3].data as Map<String, dynamic>;
-        expect(adapter.requests[3].path, '/medications/1/doses');
-        expect(markSkippedBody['scheduled_time'], '08:00');
-        expect(markSkippedBody['status'], 'skipped');
-        expect(markedSkipped.isTaken, isFalse);
-        expect(markedSkipped.takenAt, isNull);
+        // Taken (real positive dose_id 501) -> toggle sends DELETE /medications/1/doses/501 (NO POST skipped!)
+        final untaken = await service.toggleDoseTaken(takenSlot.id);
+        expect(adapter.requests[3].method, 'DELETE');
+        expect(adapter.requests[3].path, '/medications/1/doses/501');
+        expect(untaken.isTaken, isFalse);
+        expect(untaken.takenAt, isNull);
+        expect(untaken.id, isNegative);
+      },
+    );
+
+    test(
+      'deleteDose sends DELETE /medications/{medId}/doses/{doseId} and untimed slots map without synthetic 08:00',
+      () async {
+        final adapter = _StubHttpClientAdapter((options) {
+          if (options.method == 'GET' && options.path == '/medications/today') {
+            return _jsonBody({
+              'date': '2026-11-30',
+              'scheduled': 1,
+              'taken': 0,
+              'items': [
+                {
+                  'medication_id': 9,
+                  'name': 'PRN Insulin',
+                  'dosage': '4 units',
+                  'time': null,
+                  'status': 'pending',
+                  'dose_id': null,
+                  'taken_at': null,
+                },
+              ],
+            }, 200);
+          }
+          if (options.method == 'POST' && options.path == '/medications/9/doses') {
+            return _jsonBody({
+              'id': 910,
+              'medication_id': 9,
+              'scheduled_time': null,
+              'status': 'taken',
+              'taken_at': '2026-11-30T14:15:00Z',
+            }, 201);
+          }
+          if (options.method == 'DELETE' &&
+              options.path == '/medications/9/doses/910') {
+            return _emptyBody(204);
+          }
+          return _jsonBody({'detail': 'Not found'}, 404);
+        });
+        apiClient.rawDio.httpClientAdapter = adapter;
+
+        final doses = await service.getTodayDoses();
+        expect(doses, hasLength(1));
+        expect(doses.single.scheduledAt, DateTime(2026, 11, 30, 0, 0));
+
+        // Toggling untimed pending slot sends POST without scheduled_time
+        final taken = await service.toggleDoseTaken(doses.single.id);
+        final postBody = adapter.requests[1].data as Map<String, dynamic>;
+        expect(postBody.containsKey('scheduled_time'), isFalse);
+        expect(postBody['status'], 'taken');
+        expect(taken.id, 910);
+
+        await service.deleteDose(9, 910);
+        expect(adapter.requests[2].method, 'DELETE');
+        expect(adapter.requests[2].path, '/medications/9/doses/910');
       },
     );
 
@@ -716,6 +780,14 @@ void main() {
         if (options.method == 'GET' && options.path == '/medications') {
           return _jsonBody(storedMeds, 200);
         }
+        if (options.method == 'PUT' && options.path == '/medications/1') {
+          final body = options.data as Map<String, dynamic>;
+          storedMeds[0] = <String, dynamic>{
+            ...storedMeds[0],
+            ...body,
+          };
+          return _jsonBody(storedMeds[0], 200);
+        }
         if (options.method == 'POST' && options.path == '/medications/1/doses') {
           final body = options.data as Map<String, dynamic>;
           doseTaken = body['status'] == 'taken';
@@ -726,6 +798,11 @@ void main() {
             'status': body['status'],
             'taken_at': '2026-11-30T08:05:00Z',
           }, 201);
+        }
+        if (options.method == 'DELETE' &&
+            options.path == '/medications/1/doses/101') {
+          doseTaken = false;
+          return _emptyBody(204);
         }
         if (options.method == 'GET' && options.path == '/medications/today') {
           final items = storedMeds.isEmpty
@@ -792,6 +869,19 @@ void main() {
       expect(toggled, isTrue);
       expect(provider.todayTaken, 1);
       expect(provider.weeklyAdherencePercent, 100);
+
+      // Untake via DELETE /medications/1/doses/101 returns slot to pending
+      final untoggled =
+          await provider.toggleDoseTaken(provider.todayDoses.single.id);
+      expect(untoggled, isTrue);
+      expect(provider.todayTaken, 0);
+      expect(provider.todayDoses.single.isTaken, isFalse);
+
+      // Edit via PUT /medications/1 updates without creating a duplicate
+      final updated = await provider.updateMedication(1, dosage: '850 mg');
+      expect(updated, isTrue);
+      expect(provider.medications, hasLength(1));
+      expect(provider.medications.single.dosage, '850 mg');
 
       final deleted = await provider.deleteMedication(1);
       expect(deleted, isTrue);

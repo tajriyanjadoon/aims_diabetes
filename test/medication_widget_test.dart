@@ -1,5 +1,6 @@
 import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
+import 'package:aims_diabetes/models/medication_model.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
 import 'package:aims_diabetes/providers/exercise_provider.dart';
@@ -107,13 +108,20 @@ void main() {
     );
 
     testWidgets(
-      'toggling a pending dose updates taken count, hero card, and weekly pill',
+      'toggling a due pending dose updates taken count, hero card, and weekly pill',
       (tester) async {
-        final service = MockMedicationService(simulatedDelay: Duration.zero);
-        final provider = MedicationProvider(service);
+        final afterEveningSlot = DateTime(2027, 4, 15, 20, 15);
+        final service = MockMedicationService(
+          simulatedDelay: Duration.zero,
+          clock: () => afterEveningSlot,
+        );
+        final provider = MedicationProvider(service, () => afterEveningSlot);
 
         await tester.pumpWidget(
-          _wrapWithMedicationProvider(provider, const MedicationScreen()),
+          _wrapWithMedicationProvider(
+            provider,
+            MedicationScreen(clock: () => afterEveningSlot),
+          ),
         );
         await tester.pumpAndSettle();
 
@@ -130,6 +138,95 @@ void main() {
         expect(provider.weeklyAdherencePercent, 100);
         expect(find.text('100% this week'), findsOneWidget);
         expect(find.text('12 / 12'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'future pending slot is blocked with friendly SnackBar while due and untimed slots remain tappable',
+      (tester) async {
+        final afternoonClock = DateTime(2027, 4, 15, 14, 0); // before 20:00
+        final prnMed = const Medication(
+          id: 9,
+          userId: 'mock_user_1',
+          name: 'PRN Insulin',
+          dosage: '4 units',
+          form: 'Injection',
+          frequency: 'Once daily',
+          times: [],
+        );
+        final prnDose = MedicationDose(
+          id: 901,
+          medicationId: 9,
+          medicationName: 'PRN Insulin',
+          dosage: '4 units',
+          scheduledAt: DateTime(2027, 4, 15, 0, 0),
+          isTaken: false,
+        );
+        final baseService = MockMedicationService(
+          simulatedDelay: Duration.zero,
+          clock: () => afternoonClock,
+        );
+        final initialMeds = [
+          ...(await baseService.getMedications()),
+          prnMed,
+        ];
+        final initialDoses = [
+          ...(await baseService.getRecentDoses()),
+          prnDose,
+        ];
+        final service = _SpyMedicationService(
+          initialMedications: initialMeds,
+          initialDoses: initialDoses,
+          clock: () => afternoonClock,
+        );
+        final provider = MedicationProvider(service, () => afternoonClock);
+
+        await tester.pumpWidget(
+          _wrapWithMedicationProvider(
+            provider,
+            MedicationScreen(clock: () => afternoonClock),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 20:00 dose is in the future at 14:00 -> tapping shows SnackBar and does NOT toggle
+        final futureDose = provider.todayDoses.firstWhere(
+          (d) => d.scheduledAt.hour == 20,
+        );
+        await tester.tap(
+          find.byKey(Key('medication_dose_tile_${futureDose.id}')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text("This dose isn't due yet."), findsOneWidget);
+        expect(service.toggledDoseIds, isEmpty);
+        expect(
+          provider.todayDoses.firstWhere((d) => d.id == futureDose.id).isTaken,
+          isFalse,
+        );
+
+        // Already-taken 08:00 dose IS tappable to untake
+        final takenDose = provider.todayDoses.firstWhere(
+          (d) => d.scheduledAt.hour == 8,
+        );
+        await tester.tap(
+          find.byKey(Key('medication_dose_tile_${takenDose.id}')),
+        );
+        await tester.pumpAndSettle();
+        expect(service.toggledDoseIds, contains(takenDose.id));
+        expect(
+          provider.todayDoses.firstWhere((d) => d.id == takenDose.id).isTaken,
+          isFalse,
+        );
+
+        // Untimed/as-needed dose IS tappable even when pending
+        await tester.tap(find.byKey(const Key('medication_dose_tile_901')));
+        await tester.pumpAndSettle();
+        expect(service.toggledDoseIds, contains(901));
+        expect(
+          provider.todayDoses.firstWhere((d) => d.id == 901).isTaken,
+          isTrue,
+        );
       },
     );
 
@@ -279,6 +376,108 @@ void main() {
         expect(find.text('20 mg · Once daily'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'editing an existing medication via detail sheet calls updateMedication (PUT) instead of addMedication (POST)',
+      (tester) async {
+        final service = _SpyMedicationService();
+        final provider = MedicationProvider(service);
+
+        await tester.pumpWidget(
+          _wrapWithMedicationProvider(provider, const MedicationScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        final metformin =
+            provider.medications.firstWhere((m) => m.name == 'Metformin');
+        final tileFinder =
+            find.byKey(Key('medication_regimen_tile_${metformin.id}'));
+        await tester.ensureVisible(tileFinder);
+        await tester.pumpAndSettle();
+
+        await tester.tap(tileFinder);
+        await tester.pumpAndSettle();
+
+        // Tap Edit inside detail sheet -> opens prefilled Edit Medication screen
+        await tester.tap(find.byKey(const Key('medication_edit_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Edit Medication'), findsOneWidget);
+        expect(find.text('Save changes'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('add_medication_dose_field')),
+          '850 mg',
+        );
+        await tester.tap(find.byKey(const Key('add_medication_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Medication updated'), findsOneWidget);
+        expect(service.addCalls, 0);
+        expect(service.updatedIds, [metformin.id]);
+        expect(provider.medications, hasLength(2));
+        expect(
+          provider.medications.firstWhere((m) => m.id == metformin.id).dosage,
+          '850 mg',
+        );
+      },
+    );
+
+    testWidgets(
+      'adding a duplicate medication name blocks POST and offers to edit the existing regimen',
+      (tester) async {
+        final service = _SpyMedicationService();
+        final provider = MedicationProvider(service);
+        await provider.loadToday();
+
+        await tester.pumpWidget(
+          _wrapWithMedicationProvider(provider, const AddMedicationScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add_medication_name_field')),
+          '  metformin ',
+        );
+        await tester.enterText(
+          find.byKey(const Key('add_medication_dose_field')),
+          '1000 mg',
+        );
+        await tester.tap(find.byKey(const Key('add_medication_save_button')));
+        await tester.pumpAndSettle();
+
+        // Duplicate dialog appears and no POST was made
+        expect(
+          find.byKey(const Key('medication_duplicate_dialog')),
+          findsOneWidget,
+        );
+        expect(find.text('Medication already exists'), findsOneWidget);
+        expect(service.addCalls, 0);
+        expect(provider.medications, hasLength(2));
+
+        // Choosing "Edit existing" switches to edit mode and saves via updateMedication
+        await tester.tap(
+          find.byKey(const Key('medication_duplicate_edit_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Edit Medication'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('add_medication_dose_field')),
+          '1000 mg',
+        );
+        await tester.tap(find.byKey(const Key('add_medication_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(service.addCalls, 0);
+        expect(service.updatedIds, [1]);
+        expect(provider.medications, hasLength(2));
+        expect(
+          provider.medications.firstWhere((m) => m.id == 1).dosage,
+          '1000 mg',
+        );
+      },
+    );
   });
 
   group('Dashboard & MainShell medication integration', () {
@@ -322,8 +521,13 @@ void main() {
     testWidgets(
       'Home Medication tile and RemindersCard reflect MedicationProvider and update on dose toggle',
       (tester) async {
+        final afterEveningSlot = DateTime(2027, 4, 15, 20, 15);
         final medicationProvider = MedicationProvider(
-          MockMedicationService(simulatedDelay: Duration.zero),
+          MockMedicationService(
+            simulatedDelay: Duration.zero,
+            clock: () => afterEveningSlot,
+          ),
+          () => afterEveningSlot,
         );
 
         await tester.pumpWidget(buildShellApp(medicationProvider));
@@ -400,11 +604,70 @@ void main() {
 }
 
 class _SpyMedicationService extends MockMedicationService {
-  _SpyMedicationService({this.failDeleteMessage})
-      : super(simulatedDelay: Duration.zero);
+  _SpyMedicationService({
+    this.failDeleteMessage,
+    super.initialMedications,
+    super.initialDoses,
+    super.clock,
+  }) : super(simulatedDelay: Duration.zero);
 
   final String? failDeleteMessage;
   final List<int> deletedIds = <int>[];
+  final List<int> toggledDoseIds = <int>[];
+  final List<int> updatedIds = <int>[];
+  int addCalls = 0;
+
+  @override
+  Future<MedicationDose> toggleDoseTaken(int doseId) {
+    toggledDoseIds.add(doseId);
+    return super.toggleDoseTaken(doseId);
+  }
+
+  @override
+  Future<Medication> addMedication({
+    required String name,
+    required String dosage,
+    required String form,
+    required String frequency,
+    required List<String> times,
+    bool remindersEnabled = true,
+    String? notes,
+  }) {
+    addCalls++;
+    return super.addMedication(
+      name: name,
+      dosage: dosage,
+      form: form,
+      frequency: frequency,
+      times: times,
+      remindersEnabled: remindersEnabled,
+      notes: notes,
+    );
+  }
+
+  @override
+  Future<Medication> updateMedication(
+    int id, {
+    String? name,
+    String? dosage,
+    String? form,
+    String? frequency,
+    List<String>? times,
+    bool? remindersEnabled,
+    String? notes,
+  }) {
+    updatedIds.add(id);
+    return super.updateMedication(
+      id,
+      name: name,
+      dosage: dosage,
+      form: form,
+      frequency: frequency,
+      times: times,
+      remindersEnabled: remindersEnabled,
+      notes: notes,
+    );
+  }
 
   @override
   Future<void> deleteMedication(int id) async {

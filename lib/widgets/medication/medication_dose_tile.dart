@@ -18,11 +18,15 @@ class MedicationDoseTile extends StatelessWidget {
     required this.dose,
     this.onToggle,
     this.enabled = true,
+    this.isFuture = false,
+    this.isUntimed = false,
   });
 
   final MedicationDose dose;
   final VoidCallback? onToggle;
   final bool enabled;
+  final bool isFuture;
+  final bool isUntimed;
 
   /// Formats [timestamp] as a 12-hour local clock time (e.g. `8:00 AM`).
   static String formatScheduledTime(DateTime timestamp) {
@@ -37,9 +41,15 @@ class MedicationDoseTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final isTaken = dose.isTaken;
+    final isLockedFuture = isFuture && !isTaken;
 
     final chipBg = isTaken ? colors.successSubtle : colors.bgPrimarySubtle;
     final chipFg = isTaken ? colors.successFill : colors.textBrand;
+    final timeLabel =
+        isUntimed ? 'As needed' : formatScheduledTime(dose.scheduledAt);
+    final subtitle = dose.dosage.isNotEmpty
+        ? '${dose.dosage} · $timeLabel'
+        : timeLabel;
 
     return InkWell(
       key: Key('medication_dose_tile_${dose.id}'),
@@ -79,7 +89,7 @@ class MedicationDoseTile extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xxs / 2),
                   Text(
-                    '${dose.dosage} · ${formatScheduledTime(dose.scheduledAt)}',
+                    subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.captionDefault.copyWith(
@@ -93,33 +103,41 @@ class MedicationDoseTile extends StatelessWidget {
             Semantics(
               checked: isTaken,
               button: true,
+              enabled: enabled && !isLockedFuture,
               label: isTaken
                   ? '${dose.medicationName} taken'
-                  : 'Mark ${dose.medicationName} as taken',
-              child: AnimatedContainer(
-                key: Key('medication_dose_toggle_${dose.id}'),
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: isTaken ? colors.successFill : colors.bgSurface,
-                  shape: BoxShape.circle,
-                  border: isTaken
-                      ? null
-                      : Border.all(
-                          color: colors.borderDefault,
-                          width: 2,
-                        ),
+                  : isLockedFuture
+                      ? '${dose.medicationName} not due yet'
+                      : 'Mark ${dose.medicationName} as taken',
+              child: Opacity(
+                opacity: isLockedFuture ? 0.45 : 1.0,
+                child: AnimatedContainer(
+                  key: Key('medication_dose_toggle_${dose.id}'),
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: isTaken ? colors.successFill : colors.bgSurface,
+                    shape: BoxShape.circle,
+                    border: isTaken
+                        ? null
+                        : Border.all(
+                            color: isLockedFuture
+                                ? colors.borderSubtle
+                                : colors.borderDefault,
+                            width: 2,
+                          ),
+                  ),
+                  alignment: Alignment.center,
+                  child: isTaken
+                      ? Icon(
+                          Icons.check_rounded,
+                          color: colors.textOnPrimary,
+                          size: 16,
+                        )
+                      : null,
                 ),
-                alignment: Alignment.center,
-                child: isTaken
-                    ? Icon(
-                        Icons.check_rounded,
-                        color: colors.textOnPrimary,
-                        size: 16,
-                      )
-                    : null,
               ),
             ),
           ],
