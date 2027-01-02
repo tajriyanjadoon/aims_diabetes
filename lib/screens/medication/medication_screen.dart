@@ -533,6 +533,7 @@ class _MedicationScreenState extends State<MedicationScreen> {
                     return MedicationRegimenTile(
                       medication: med,
                       onTap: () => _showRegimenDetailSheet(context, med),
+                      onDelete: () => confirmAndDeleteMedication(context, med),
                     );
                   },
                 ),

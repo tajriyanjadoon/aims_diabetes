@@ -1,3 +1,4 @@
+import 'package:aims_diabetes/core/network/api_exception.dart';
 import 'package:aims_diabetes/core/theme/app_theme.dart';
 import 'package:aims_diabetes/providers/auth_provider.dart';
 import 'package:aims_diabetes/providers/dashboard_provider.dart';
@@ -129,6 +130,86 @@ void main() {
         expect(provider.weeklyAdherencePercent, 100);
         expect(find.text('100% this week'), findsOneWidget);
         expect(find.text('12 / 12'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'trailing trash icon prompts confirmation and deletes medication on confirm',
+      (tester) async {
+        final service = _SpyMedicationService();
+        final provider = MedicationProvider(service);
+
+        await tester.pumpWidget(
+          _wrapWithMedicationProvider(provider, const MedicationScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        final target = provider.medications.first;
+        final deleteFinder =
+            find.byKey(Key('medication_delete_button_${target.id}'));
+        await tester.ensureVisible(deleteFinder);
+        await tester.pumpAndSettle();
+        expect(deleteFinder, findsOneWidget);
+
+        // Cancel keeps the medication untouched
+        await tester.tap(deleteFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('Delete medication?'), findsOneWidget);
+        expect(find.text("This can't be undone."), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const Key('medication_cancel_delete_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(service.deletedIds, isEmpty);
+        expect(provider.medications, hasLength(2));
+
+        // Confirm calls deleteMedication with the right id and updates list
+        await tester.tap(deleteFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('medication_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(service.deletedIds, [target.id]);
+        expect(provider.medications, hasLength(1));
+        expect(
+          find.byKey(Key('medication_regimen_tile_${target.id}')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'failed direct delete surfaces floating SnackBar and keeps medication',
+      (tester) async {
+        final service = _SpyMedicationService(
+          failDeleteMessage: 'Server unavailable',
+        );
+        final provider = MedicationProvider(service);
+
+        await tester.pumpWidget(
+          _wrapWithMedicationProvider(provider, const MedicationScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        final target = provider.medications.first;
+        final deleteFinder =
+            find.byKey(Key('medication_delete_button_${target.id}'));
+        await tester.ensureVisible(deleteFinder);
+        await tester.pumpAndSettle();
+
+        await tester.tap(deleteFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('medication_confirm_delete_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(service.deletedIds, [target.id]);
+        expect(find.text('Server unavailable'), findsOneWidget);
+        expect(provider.medications, hasLength(2));
       },
     );
   });
@@ -316,4 +397,21 @@ void main() {
       },
     );
   });
+}
+
+class _SpyMedicationService extends MockMedicationService {
+  _SpyMedicationService({this.failDeleteMessage})
+      : super(simulatedDelay: Duration.zero);
+
+  final String? failDeleteMessage;
+  final List<int> deletedIds = <int>[];
+
+  @override
+  Future<void> deleteMedication(int id) async {
+    deletedIds.add(id);
+    if (failDeleteMessage != null) {
+      throw ApiException(failDeleteMessage!, statusCode: 500);
+    }
+    return super.deleteMedication(id);
+  }
 }
