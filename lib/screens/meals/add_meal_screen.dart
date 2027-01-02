@@ -18,7 +18,13 @@ import '../vision_ai/vision_screen.dart';
 /// Includes a `"Scan food with camera"` placeholder CTA for the separate
 /// Vision AI module.
 class AddMealScreen extends StatefulWidget {
-  const AddMealScreen({super.key});
+  const AddMealScreen({
+    super.key,
+    this.clock,
+  });
+
+  /// Optional clock override for deterministic time validation in tests.
+  final DateTime Function()? clock;
 
   @override
   State<AddMealScreen> createState() => _AddMealScreenState();
@@ -32,6 +38,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
 
   String _selectedMealType = MealTypeSelector.defaultOptions.first; // Breakfast
   TimeOfDay? _pickedTime;
+  String? _timeError;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
 
   @override
   void dispose() {
@@ -50,23 +59,36 @@ class _AddMealScreenState extends State<AddMealScreen> {
     return '$hour12:$minute $period';
   }
 
-  DateTime _resolveLoggedAt() {
-    final now = DateTime.now();
+  DateTime _resolveLoggedAt({DateTime? now}) {
+    final ref = now ?? _now();
     final time = _pickedTime;
-    if (time == null) return now;
-    return DateTime(now.year, now.month, now.day, time.hour, time.minute);
+    if (time == null) return ref;
+    return DateTime(ref.year, ref.month, ref.day, time.hour, time.minute);
   }
 
   Future<void> _pickTime() async {
     FocusScope.of(context).unfocus();
 
+    final now = _now();
     final picked = await showTimePicker(
       context: context,
-      initialTime: _pickedTime ?? TimeOfDay.now(),
+      initialTime: _pickedTime ?? TimeOfDay.fromDateTime(now),
     );
     if (picked == null || !mounted) return;
 
-    setState(() => _pickedTime = picked);
+    final checkNow = _now();
+    final candidate = DateTime(
+      checkNow.year,
+      checkNow.month,
+      checkNow.day,
+      picked.hour,
+      picked.minute,
+    );
+    final timeError = AppValidators.mealLoggedAt(candidate, now: checkNow);
+    setState(() {
+      _pickedTime = picked;
+      _timeError = timeError;
+    });
   }
 
   void _onScanFoodTap(BuildContext context) {
@@ -77,13 +99,36 @@ class _AddMealScreenState extends State<AddMealScreen> {
     );
   }
 
+  String _mapBackendErrorMessage(String? rawMessage) {
+    final trimmed = rawMessage?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return 'Unable to log meal. Please try again.';
+    }
+    if (trimmed.toLowerCase().contains('future')) {
+      return AppValidators.mealFutureTimeError;
+    }
+    return trimmed;
+  }
+
   Future<void> _onSavePressed() async {
     final provider = context.read<MealProvider>();
     if (provider.isSaving) return;
 
     FocusScope.of(context).unfocus();
 
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final now = _now();
+    final loggedAt = _resolveLoggedAt(now: now);
+    final formValid = _formKey.currentState?.validate() ?? false;
+    final timeError = AppValidators.mealLoggedAt(loggedAt, now: now);
+
+    if (!formValid || timeError != null) {
+      setState(() => _timeError = timeError);
+      return;
+    }
+
+    if (_timeError != null) {
+      setState(() => _timeError = null);
+    }
 
     final carbsG = int.parse(_carbsController.text.trim());
     final calories = int.parse(_caloriesController.text.trim());
@@ -93,7 +138,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       foodName: _foodNameController.text.trim(),
       carbsG: carbsG,
       calories: calories,
-      loggedAt: _resolveLoggedAt(),
+      loggedAt: loggedAt,
     );
 
     if (!mounted) return;
@@ -109,8 +154,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
         );
       Navigator.of(context).pop(true);
     } else {
-      final message =
-          provider.errorMessage ?? 'Unable to log meal. Please try again.';
+      final message = _mapBackendErrorMessage(provider.errorMessage);
+      if (message == AppValidators.mealFutureTimeError) {
+        setState(() => _timeError = message);
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -286,7 +333,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(AppRadius.sm),
                               border: Border.all(
-                                color: colors.borderDefault,
+                                color: (_timeError != null &&
+                                        _timeError!.isNotEmpty)
+                                    ? colors.dangerFill
+                                    : colors.borderDefault,
                                 width: 1.5,
                               ),
                             ),
@@ -313,6 +363,16 @@ class _AddMealScreenState extends State<AddMealScreen> {
                           ),
                         ),
                       ),
+                      if (_timeError != null && _timeError!.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          _timeError!,
+                          key: const Key('add_meal_time_error'),
+                          style: AppTextStyles.captionDefault.copyWith(
+                            color: colors.dangerText,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -32,6 +32,7 @@ void main() async {
   final glucoseProvider = GlucoseProvider(registry.glucoseService());
   final waterProvider = WaterProvider(registry.waterService());
   final exerciseProvider = ExerciseProvider(registry.exerciseService());
+  final mealProvider = MealProvider(registry.mealService());
   registry.onSessionExpired = authProvider.onSessionExpired;
 
   runApp(
@@ -41,6 +42,7 @@ void main() async {
       glucoseProvider: glucoseProvider,
       waterProvider: waterProvider,
       exerciseProvider: exerciseProvider,
+      mealProvider: mealProvider,
     ),
   );
 

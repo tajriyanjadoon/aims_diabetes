@@ -2,13 +2,16 @@ import 'package:flutter/foundation.dart';
 
 import '../../services/api_exercise_service.dart';
 import '../../services/api_glucose_service.dart';
+import '../../services/api_meal_service.dart';
 import '../../services/api_water_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/exercise_service.dart';
 import '../../services/glucose_service.dart';
+import '../../services/meal_service.dart';
 import '../../services/mock_auth_service.dart';
 import '../../services/mock_exercise_service.dart';
 import '../../services/mock_glucose_service.dart';
+import '../../services/mock_meal_service.dart';
 import '../../services/mock_password_reset_service.dart';
 import '../../services/mock_water_service.dart';
 import '../../services/password_reset_service.dart';
@@ -82,6 +85,7 @@ class ServiceRegistry {
     AppModule.glucose,
     AppModule.water,
     AppModule.exercise,
+    AppModule.meal,
   };
 
   /// Idempotently constructs the single shared [TokenStorage] and [ApiClient]
@@ -156,6 +160,11 @@ class ServiceRegistry {
   ExerciseService exerciseService() => useReal(AppModule.exercise)
       ? ApiExerciseService(apiClient)
       : MockExerciseService();
+
+  /// Returns the active [MealService] implementation based on [useReal].
+  MealService mealService() => useReal(AppModule.meal)
+      ? ApiMealService(apiClient)
+      : MockMealService();
 
   void _dispatchSessionExpired() => onSessionExpired?.call();
 }

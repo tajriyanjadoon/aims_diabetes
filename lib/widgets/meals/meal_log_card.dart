@@ -1,8 +1,77 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/meal_model.dart';
+import '../../providers/meal_provider.dart';
+
+/// Prompts the user to confirm deleting [meal], invokes
+/// [MealProvider.deleteMeal], and surfaces any failure in a floating SnackBar.
+Future<void> confirmAndDeleteMealEntry(
+  BuildContext context,
+  MealLog meal,
+) async {
+  final provider = context.read<MealProvider>();
+  if (provider.isSaving) return;
+
+  final colors = context.appColors;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: colors.bgSurface,
+      title: Text(
+        'Delete meal?',
+        style: AppTextStyles.h3.copyWith(color: colors.textPrimary),
+      ),
+      content: Text(
+        "This can't be undone.",
+        style: AppTextStyles.bodyDefault.copyWith(
+          color: colors.textSecondary,
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('meal_cancel_delete_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(
+            'Cancel',
+            style: AppTextStyles.labelStrong.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+        TextButton(
+          key: const Key('meal_confirm_delete_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(
+            'Delete',
+            style: AppTextStyles.labelStrong.copyWith(
+              color: colors.dangerText,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true || !context.mounted) return;
+  if (provider.isSaving) return;
+
+  final ok = await provider.deleteMeal(meal.id);
+  if (!ok && context.mounted) {
+    final message =
+        provider.errorMessage ?? 'Unable to delete meal. Please try again.';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+}
 
 /// Individual rounded surface card displaying a single [MealLog] in
 /// "Today's meals" (Figma `07 · Meal Tracking`, nodes `51:304`–`51:339`).
@@ -11,10 +80,12 @@ class MealLogCard extends StatelessWidget {
     super.key,
     required this.meal,
     this.onTap,
+    this.onDelete,
   });
 
   final MealLog meal;
   final VoidCallback? onTap;
+  final VoidCallback? onDelete;
 
   /// Formats [timestamp] as a 12-hour local clock time (e.g. `8:45 AM`).
   static String formatLoggedTime(DateTime timestamp) {
@@ -115,6 +186,26 @@ class MealLogCard extends StatelessWidget {
               ],
             ),
           ),
+          if (onDelete != null) ...[
+            const SizedBox(width: AppSpacing.xxs),
+            IconButton(
+              key: Key('meal_delete_button_${meal.id}'),
+              onPressed: onDelete,
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 19,
+                color: colors.textTertiary,
+              ),
+              tooltip: 'Delete meal',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 36,
+                minHeight: 36,
+              ),
+              splashRadius: 20,
+            ),
+          ],
         ],
       ),
     );
