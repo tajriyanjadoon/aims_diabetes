@@ -37,6 +37,8 @@ abstract final class AppValidators {
   static const int maxMealCarbsG = 500;
   static const int minMealCalories = 1;
   static const int maxMealCalories = 5000;
+  static const String mealFutureTimeError =
+      "Meals can't be logged for a future time.";
   static const int minProfileAge = 1;
   static const int maxProfileAge = 120;
   static const double minProfileHeightCm = 50.0;
@@ -261,6 +263,16 @@ abstract final class AppValidators {
     if (parsed == null) return 'Enter a valid whole number';
     if (parsed < minMealCalories || parsed > maxMealCalories) {
       return 'Calories must be between $minMealCalories and $maxMealCalories kcal';
+    }
+    return null;
+  }
+
+  /// Validates that a meal timestamp is not in the future (`<= now`).
+  static String? mealLoggedAt(DateTime loggedAt, {DateTime? now}) {
+    final ref = (now ?? DateTime.now()).toUtc();
+    final target = loggedAt.toUtc();
+    if (target.isAfter(ref)) {
+      return mealFutureTimeError;
     }
     return null;
   }

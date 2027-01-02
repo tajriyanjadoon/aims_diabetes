@@ -171,7 +171,13 @@ class _MealScreenState extends State<MealScreen> {
               itemCount: meals.length,
               separatorBuilder: (context, index) =>
                   const SizedBox(height: AppSpacing.sm),
-              itemBuilder: (context, index) => MealLogCard(meal: meals[index]),
+              itemBuilder: (context, index) {
+                final meal = meals[index];
+                return MealLogCard(
+                  meal: meal,
+                  onDelete: () => confirmAndDeleteMealEntry(context, meal),
+                );
+              },
             ),
           ],
         ),

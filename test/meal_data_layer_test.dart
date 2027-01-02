@@ -1,4 +1,5 @@
 import 'package:aims_diabetes/core/network/api_exception.dart';
+import 'package:aims_diabetes/core/utils/validators.dart';
 import 'package:aims_diabetes/models/meal_model.dart';
 import 'package:aims_diabetes/services/mock_meal_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -316,6 +317,45 @@ void main() {
         throwsA(isA<ApiException>()),
       );
       await expectLater(service.deleteMeal(1), throwsA(isA<ApiException>()));
+    });
+  });
+
+  group('AppValidators.mealLoggedAt', () {
+    final now = DateTime(2026, 11, 30, 12, 0);
+
+    test('accepts now and any past timestamp (no past limit)', () {
+      expect(AppValidators.mealLoggedAt(now, now: now), isNull);
+      expect(
+        AppValidators.mealLoggedAt(
+          now.subtract(const Duration(hours: 2)),
+          now: now,
+        ),
+        isNull,
+      );
+      expect(
+        AppValidators.mealLoggedAt(
+          now.subtract(const Duration(days: 30)),
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects future timestamps with friendly error', () {
+      expect(
+        AppValidators.mealLoggedAt(
+          now.add(const Duration(minutes: 1)),
+          now: now,
+        ),
+        AppValidators.mealFutureTimeError,
+      );
+      expect(
+        AppValidators.mealLoggedAt(
+          now.add(const Duration(hours: 3)),
+          now: now,
+        ),
+        AppValidators.mealFutureTimeError,
+      );
     });
   });
 }
